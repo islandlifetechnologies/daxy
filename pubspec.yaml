@@ -1,0 +1,23 @@
+name: _
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+
+workspace:
+  - packages/daxy
+  - packages/daxy_client
+  - packages/daxy_common
+  - packages/daxy_plugin_http
+  - packages/daxy_server
+
+# dependency_overrides:
+#   # analyzer: ^14.0.0
+#   # build_runner: ^2.16.0
+#   # meta: ^1.18.3
+#   flexible_table:
+#     path: ../flexible_table
+#   template_expressions:
+#     path: ../template_expressions
+#   yaon:
+#     path: ../yaon

@@ -34,6 +34,10 @@ void main() async {
     'https://jsonplaceholder.typicode.com/photos/',
     'https://jsonplaceholder.typicode.com/posts/',
     'https://jsonplaceholder.typicode.com/users/',
+    'https://api.restful-api.dev/objects',
+    'https://www.freepublicapis.com/api/random',
+    'https://www.freepublicapis.com/api/apis/275',
+    'https://freepublicapis.com/api/apis?sort=best&limit=20',
   ];
 
   while (true) {
@@ -46,7 +50,7 @@ void main() async {
         print('Error!\n$e\n$stack');
       }
 
-      await Future.delayed(const Duration(milliseconds: 50));
+      await Future.delayed(const Duration(milliseconds: 3000));
     }
   }
 }

@@ -3,6 +3,8 @@ import 'package:daxy/src/screens/home/home_screen.dart';
 import 'package:go_router/go_router.dart';
 
 class Routes {
+  const Routes._();
+
   static GoRouter routerConfig() => GoRouter(
     initialLocation: '/',
     routes: <RouteBase>[

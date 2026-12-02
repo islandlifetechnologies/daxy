@@ -1,0 +1,449 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:daxy_common/daxy_common.dart';
+import 'package:daxy_http_proxy/daxy_http_proxy.dart' as http_proxy;
+import 'package:daxy_server/daxy_server.dart';
+import 'package:daxy_server/src/model/template_context.dart';
+import 'package:file/file.dart';
+import 'package:io_ext/io_ext.dart';
+import 'package:json_rpc_2/json_rpc_2.dart';
+import 'package:logging/logging.dart';
+import 'package:test/test.dart';
+import 'package:web_socket_channel/io.dart';
+
+void main() {
+  late http_proxy.CertificateAuthority ca;
+
+  setUpAll(() {
+    ca = http_proxy.CertificateAuthority.generate();
+  });
+
+  group('DaxyServer HTTP Proxy Integration', () {
+    late Directory tempDir;
+    late InterceptorRepository interceptorRepo;
+    late VariableRepository variableRepo;
+    late DaxyServer daxyServer;
+    late HttpServer wsServer;
+    late HttpServer upstream;
+    late int upstreamHits;
+    late String? lastUpstreamHeader;
+    late String? lastUpstreamBody;
+
+    setUp(() async {
+      tempDir = await fs.systemTempDirectory.createTemp('daxy_server_test_');
+      interceptorRepo = InterceptorRepository(
+        templateContext: DefaultTemplateContext(),
+      );
+      variableRepo = VariableRepository();
+
+      daxyServer = DaxyServer(
+        intersceptorFactory: () => interceptorRepo,
+        loggingService: LoggingService(level: Level.OFF),
+        persistenceFactory: ({required PersistenceChanged onChanged}) =>
+            PersistenceRepository(onChanged: onChanged, root: tempDir),
+        variableFactory: () => variableRepo,
+      );
+
+      wsServer = await daxyServer.serve(
+        address: InternetAddress.loopbackIPv4,
+        ca: ca,
+        port: 0,
+        proxyPort: 0,
+      );
+
+      upstreamHits = 0;
+      lastUpstreamHeader = null;
+      lastUpstreamBody = null;
+
+      upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      upstream.listen((req) async {
+        upstreamHits++;
+        lastUpstreamHeader = req.headers.value('x-custom-req');
+        final reqBytes = await req.fold<List<int>>(
+          <int>[],
+          (acc, chunk) => acc..addAll(chunk),
+        );
+        lastUpstreamBody = reqBytes.isEmpty ? null : utf8.decode(reqBytes);
+
+        req.response.statusCode = 200;
+        req.response.headers.contentType = ContentType.json;
+        req.response.headers.set('x-upstream', 'original');
+        req.response.write(
+          json.encode({
+            'path': req.uri.path,
+            'method': req.method,
+            'echoHeader': lastUpstreamHeader,
+            'echoBody': lastUpstreamBody,
+          }),
+        );
+        await req.response.close();
+      });
+    });
+
+    tearDown(() async {
+      daxyServer.dispose();
+      await upstream.close(force: true);
+      if (tempDir.existsSync()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    Future<({int statusCode, HttpHeaders headers, String body})>
+    sendProxiedRequest({
+      String? body,
+      Map<String, String>? headers,
+      String method = 'GET',
+      required String path,
+    }) async {
+      final proxyPort = daxyServer.proxyServer!.port!;
+      final client = HttpClient()
+        ..findProxy = ((_) => 'PROXY localhost:$proxyPort');
+
+      try {
+        final uri = Uri.parse('http://localhost:${upstream.port}$path');
+        final request = await client.openUrl(method, uri);
+        headers?.forEach(request.headers.set);
+        if (body != null) {
+          final bytes = utf8.encode(body);
+          request.contentLength = bytes.length;
+          request.add(bytes);
+        }
+        final response = await request.close();
+        final responseBody = await utf8.decodeStream(response);
+        return (
+          statusCode: response.statusCode,
+          headers: response.headers,
+          body: responseBody,
+        );
+      } finally {
+        client.close(force: true);
+      }
+    }
+
+    Future<
+      ({
+        Peer peer,
+        List<DaxyProxyEntry> requests,
+        List<DaxyProxyEntry> responses,
+        List<InterceptedParams> intercepted,
+        List<TransientVariablesParams> transientVars,
+      })
+    >
+    connectGui() async {
+      final channel = IOWebSocketChannel.connect(
+        'ws://localhost:${wsServer.port}',
+      );
+      final peer = Peer(channel.cast<String>());
+      final requests = <DaxyProxyEntry>[];
+      final responses = <DaxyProxyEntry>[];
+      final intercepted = <InterceptedParams>[];
+      final transientVars = <TransientVariablesParams>[];
+
+      RpcNotification.onRequest.listen(peer, requests.add);
+      RpcNotification.onResponse.listen(peer, responses.add);
+      RpcNotification.intercepted.listen(peer, intercepted.add);
+      RpcNotification.onTransientVariablesChanged.listen(
+        peer,
+        transientVars.add,
+      );
+      RpcNotification.onPersistenceChanged.listen(peer, (_) {});
+
+      unawaited(peer.listen());
+
+      await RpcMethod.attach.send(
+        peer,
+        AttachParams(name: 'test-gui', type: AttachType.gui),
+      );
+
+      return (
+        peer: peer,
+        requests: requests,
+        responses: responses,
+        intercepted: intercepted,
+        transientVars: transientVars,
+      );
+    }
+
+    test(
+      'forwards unmatched HTTP request to upstream and notifies GUI',
+      () async {
+        final gui = await connectGui();
+
+        final result = await sendProxiedRequest(path: '/hello');
+
+        expect(result.statusCode, equals(200));
+        expect(upstreamHits, equals(1));
+        final decoded = json.decode(result.body) as Map<String, dynamic>;
+        expect(decoded['path'], equals('/hello'));
+        expect(decoded['method'], equals('GET'));
+
+        // Give async GUI notifications a brief moment to arrive.
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        expect(gui.requests, hasLength(1));
+        expect(gui.requests.first.uri.path, equals('/hello'));
+        expect(gui.responses, hasLength(1));
+        expect(gui.responses.first.id, equals(gui.requests.first.id));
+        expect(gui.responses.first.context['status'], equals(200));
+        expect(gui.intercepted, isEmpty);
+
+        await gui.peer.close();
+      },
+    );
+
+    test('short-circuits HTTP request when request interceptor responds with response', () async {
+      final gui = await connectGui();
+
+      final interceptor = ProxyInterceptor(
+        conditions: [
+          InterceptorCondition(contextPath: 'method', criteria: 'GET'),
+        ],
+        enabled: true,
+        id: 'short-circuit-1',
+        interceptorName: 'Short Circuit Mock',
+        on: ProxyOnType.request,
+        plugin: 'http',
+        responder: InterceptorResponder(
+          context: {
+            'status': 201,
+            'headers': {
+              'content-type': 'application/json',
+              'x-mocked': 'true',
+              // Include gzip content-encoding to verify the proxy strips it
+              // since interceptor bodies are stored uncompressed.
+              'content-encoding': 'gzip',
+            },
+            'body': json.encode({'mocked': true, 'message': 'from daxy'}),
+          },
+          respondTo: ProxyOnType.response,
+        ),
+        uri: 'http://localhost:${upstream.port}/mocked',
+        variables: {},
+      );
+      interceptorRepo.interceptors[interceptor.id] = interceptor;
+
+      final result = await sendProxiedRequest(path: '/mocked');
+
+      expect(result.statusCode, equals(201));
+      expect(result.headers.value('x-mocked'), equals('true'));
+      expect(upstreamHits, equals(0));
+      final decoded = json.decode(result.body) as Map<String, dynamic>;
+      expect(decoded, equals({'mocked': true, 'message': 'from daxy'}));
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(gui.requests, hasLength(1));
+      expect(gui.intercepted, hasLength(1));
+      expect(gui.intercepted.first.interceptorId, equals('short-circuit-1'));
+      expect(gui.intercepted.first.requestId, equals(gui.requests.first.id));
+      expect(gui.responses, hasLength(1));
+      expect(gui.responses.first.context['status'], equals(201));
+
+      await gui.peer.close();
+    });
+
+    test('rewrites HTTP request before forwarding to upstream when request interceptor responds with request', () async {
+      final interceptor = ProxyInterceptor(
+        conditions: [
+          InterceptorCondition(contextPath: 'method', criteria: 'POST'),
+        ],
+        enabled: true,
+        id: 'rewrite-req-1',
+        interceptorName: 'Rewrite Request',
+        on: ProxyOnType.request,
+        plugin: 'http',
+        responder: InterceptorResponder(
+          context: {
+            'headers': {
+              'content-type': 'text/plain',
+              'x-custom-req': 'rewritten-header',
+            },
+            'body': 'rewritten-body-content',
+          },
+          respondTo: ProxyOnType.request,
+        ),
+        uri: 'http://localhost:${upstream.port}/rewrite-req',
+        variables: {},
+      );
+      interceptorRepo.interceptors[interceptor.id] = interceptor;
+
+      final result = await sendProxiedRequest(
+        body: 'original-body-content',
+        headers: {'x-custom-req': 'original-header'},
+        method: 'POST',
+        path: '/rewrite-req',
+      );
+
+      expect(result.statusCode, equals(200));
+      expect(upstreamHits, equals(1));
+      expect(lastUpstreamHeader, equals('rewritten-header'));
+      expect(lastUpstreamBody, equals('rewritten-body-content'));
+
+      final decoded = json.decode(result.body) as Map<String, dynamic>;
+      expect(decoded['echoHeader'], equals('rewritten-header'));
+      expect(decoded['echoBody'], equals('rewritten-body-content'));
+    });
+
+    test(
+      'rewrites HTTP response from upstream when response interceptor matches',
+      () async {
+        final gui = await connectGui();
+
+        final interceptor = ProxyInterceptor(
+          conditions: [
+            InterceptorCondition(contextPath: 'method', criteria: 'GET'),
+          ],
+          enabled: true,
+          id: 'rewrite-res-1',
+          interceptorName: 'Rewrite Response',
+          on: ProxyOnType.response,
+          plugin: 'http',
+          responder: InterceptorResponder(
+            context: {
+              'status': 202,
+              'headers': {
+                'content-type': 'application/json',
+                'x-rewritten-res': 'yes',
+              },
+              'body': json.encode({'rewritten': true}),
+            },
+            respondTo: ProxyOnType.response,
+          ),
+          uri: 'http://localhost:${upstream.port}/rewrite-res',
+          variables: {},
+        );
+        interceptorRepo.interceptors[interceptor.id] = interceptor;
+
+        final result = await sendProxiedRequest(path: '/rewrite-res');
+
+        expect(upstreamHits, equals(1));
+        expect(result.statusCode, equals(202));
+        expect(result.headers.value('x-rewritten-res'), equals('yes'));
+        final decoded = json.decode(result.body) as Map<String, dynamic>;
+        expect(decoded, equals({'rewritten': true}));
+
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        expect(gui.requests, hasLength(1));
+        expect(gui.intercepted, hasLength(1));
+        expect(gui.intercepted.first.interceptorId, equals('rewrite-res-1'));
+        expect(gui.responses, hasLength(1));
+        expect(gui.responses.first.context['status'], equals(202));
+
+        await gui.peer.close();
+      },
+    );
+
+    test('evaluates transient variables and notifies GUI when interceptor matches HTTP proxy request', () async {
+      final gui = await connectGui();
+
+      final interceptor = ProxyInterceptor(
+        conditions: [
+          InterceptorCondition(contextPath: 'method', criteria: 'POST'),
+        ],
+        enabled: true,
+        id: 'vars-inter-1',
+        interceptorName: 'Transient Variable Extractor',
+        on: ProxyOnType.request,
+        plugin: 'http',
+        responder: InterceptorResponder(
+          context: {
+            'status': 200,
+            'headers': {'content-type': 'application/json'},
+            'body': json.encode({'token': 'secret-jwt-123'}),
+          },
+          respondTo: ProxyOnType.response,
+        ),
+        uri: 'http://localhost:${upstream.port}/auth',
+        variables: {
+          'capturedMethod': r'${method}',
+          'capturedToken': r'${responseBody.token}',
+        },
+      );
+      interceptorRepo.interceptors[interceptor.id] = interceptor;
+
+      final result = await sendProxiedRequest(
+        body: '{"user":"alice"}',
+        method: 'POST',
+        path: '/auth',
+      );
+
+      expect(result.statusCode, equals(200));
+      expect(
+        variableRepo.transient,
+        equals({'capturedMethod': 'POST', 'capturedToken': 'secret-jwt-123'}),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(gui.transientVars, hasLength(1));
+      expect(
+        gui.transientVars.first.variables,
+        equals({'capturedMethod': 'POST', 'capturedToken': 'secret-jwt-123'}),
+      );
+
+      await gui.peer.close();
+    });
+
+    test('produces identical interceptor result for HTTP proxy and WebSocket requests', () async {
+      final targetUri = Uri.parse(
+        'http://localhost:${upstream.port}/shared-endpoint',
+      );
+      final interceptor = ProxyInterceptor(
+        conditions: [],
+        enabled: true,
+        id: 'shared-1',
+        interceptorName: 'Shared Interceptor',
+        on: ProxyOnType.request,
+        plugin: 'http',
+        responder: InterceptorResponder(
+          context: {
+            'status': 200,
+            'headers': {'content-type': 'application/json'},
+            'body': json.encode({'source': 'interceptor', 'ok': true}),
+          },
+          respondTo: ProxyOnType.response,
+        ),
+        uri: targetUri.toString(),
+        variables: {},
+      );
+      interceptorRepo.interceptors[interceptor.id] = interceptor;
+
+      // 1. Send via HTTP proxy
+      final proxyResult = await sendProxiedRequest(path: '/shared-endpoint');
+
+      // 2. Send via WebSocket application peer
+      final appChannel = IOWebSocketChannel.connect(
+        'ws://localhost:${wsServer.port}',
+      );
+      final appPeer = Peer(appChannel.cast<String>());
+      unawaited(appPeer.listen());
+      await RpcMethod.attach.send(
+        appPeer,
+        AttachParams(name: 'test-app', type: AttachType.application),
+      );
+
+      final wsResult = await RpcMethod.proxy.send(
+        appPeer,
+        ProxyParams(
+          request: DaxyProxyEntry(
+            context: {'headers': <String, String>{}, 'body': null},
+            method: 'GET',
+            plugin: 'http',
+            uri: targetUri,
+          ),
+        ),
+      );
+
+      expect(proxyResult.statusCode, equals(wsResult.context['status']));
+      expect(
+        json.decode(proxyResult.body),
+        equals(json.decode(wsResult.context['body'] as String)),
+      );
+
+      await appPeer.close();
+    });
+  });
+}

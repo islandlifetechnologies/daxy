@@ -1,12 +1,17 @@
 import 'package:daxy/src/core/service/daxy_service.dart';
 import 'package:daxy/src/core/theme/daxy_theme.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-class NotConnectedBar extends StatelessWidget {
-  const NotConnectedBar({super.key});
-
+/// A collapsible red bar shown while the GUI is disconnected from the Daxy
+/// server.
+///
+/// When [DaxyService] is not connected the bar animates open with instructions
+/// and copyable commands to start the server; tapping it opens a dialog with the
+/// same steps.
+class const NotConnectedBar({super.key}) extends StatelessWidget {
+  /// Builds a row of [text] with a copy-to-clipboard button.
   Row _buildCopyableRow(String text) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -14,10 +19,10 @@ class NotConnectedBar extends StatelessWidget {
         Text(text, style: DaxyTheme.monospace),
         SizedBox(width: DaxyPadding.lg),
         IconButton(
+          icon: Icon(Icons.copy, color: DaxyTheme.accentCyan),
           onPressed: () {
             Clipboard.setData(ClipboardData(text: text));
           },
-          icon: Icon(Icons.copy, color: DaxyTheme.accentCyan),
         ),
       ],
     );
@@ -47,11 +52,19 @@ class NotConnectedBar extends StatelessWidget {
                   vertical: DaxyPadding.md,
                 ),
                 child: InkWell(
+                  mouseCursor: SystemMouseCursors.click,
                   onTap: () {
                     showDialog(
-                      context: context,
                       builder: (context) => AlertDialog(
-                        title: Text('Not Connected'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: Text(
+                              'CLOSE',
+                              style: TextStyle(color: DaxyTheme.dangerLight),
+                            ),
+                          ),
+                        ],
                         content: IntrinsicWidth(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,19 +81,11 @@ class NotConnectedBar extends StatelessWidget {
                             ],
                           ),
                         ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            child: Text(
-                              'CLOSE',
-                              style: TextStyle(color: DaxyTheme.dangerLight),
-                            ),
-                          ),
-                        ],
+                        title: Text('Not Connected'),
                       ),
+                      context: context,
                     );
                   },
-                  mouseCursor: SystemMouseCursors.click,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [

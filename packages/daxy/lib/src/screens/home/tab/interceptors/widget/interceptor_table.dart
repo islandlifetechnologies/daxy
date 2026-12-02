@@ -7,16 +7,19 @@ import 'package:daxy/src/core/service/daxy_service.dart';
 import 'package:daxy/src/core/theme/daxy_theme.dart';
 import 'package:daxy_common/daxy_common.dart';
 import 'package:flexible_table/flexible_table.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-class InterceptorTable extends StatefulWidget {
-  const InterceptorTable({super.key});
+/// A table listing every interceptor with an enabled toggle, filter, and delete.
+///
+/// Selecting a row makes it the working interceptor shown in the editor, and the
+/// "Enabled" header checkbox toggles all interceptors at once.
+class const InterceptorTable({super.key}) extends StatefulWidget {
   @override
   State createState() => _InterceptorTableState();
 }
 
-class _InterceptorTableState extends State<InterceptorTable> {
+class _InterceptorTableState() extends State<InterceptorTable> {
   final _controller = FlexTableController();
   late final FlexFilterController _filterController = FlexFilterController(
     controller: _controller,
@@ -61,6 +64,8 @@ class _InterceptorTableState extends State<InterceptorTable> {
   }
 
   void _rebuildRows() {
+    // Rebuild the table rows from the current interceptors so toggles, inserts,
+    // and deletes reflect the repository state.
     final rows = <FlexTableRow>[];
 
     for (final interceptor in _interceptorRepository.sortedInterceptors) {
@@ -113,6 +118,7 @@ class _InterceptorTableState extends State<InterceptorTable> {
 
   @override
   Widget build(BuildContext context) {
+    // Highlight the row for the interceptor currently being edited.
     final selectedId = _sessionRepository.workingInterceptor.id;
     final selectedRows = <int>[];
     selectedRows.add(
@@ -127,6 +133,7 @@ class _InterceptorTableState extends State<InterceptorTable> {
         selectedColor: DaxyTheme.accent.withValues(alpha: 0.3),
       ),
       dataStyle: DaxyTheme.monospace,
+      headerBuilder: FlexFilterHeaderCellBuilder(controller: _filterController),
       headerDividerBuilder: FlexDefaultHeaderDividerBuilder(),
       headers: <FlexTableCell>[
         FlexTableCell(
@@ -135,6 +142,8 @@ class _InterceptorTableState extends State<InterceptorTable> {
             children: [
               Checkbox(
                 onChanged: (value) {
+                  // The header checkbox toggles every interceptor's enabled state
+                  // in a single pass.
                   _allChecked = !_allChecked;
                   setState(() {});
 
@@ -163,7 +172,6 @@ class _InterceptorTableState extends State<InterceptorTable> {
           child: Center(child: Text('Actions')),
         ),
       ],
-      headerBuilder: FlexFilterHeaderCellBuilder(controller: _filterController),
       initialColumnSizes: [
         0.075, // Enabled
         0.075, // Plugin

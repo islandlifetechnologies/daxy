@@ -7,23 +7,26 @@ import 'package:daxy/src/core/repository/session_repository.dart';
 import 'package:daxy/src/core/theme/daxy_theme.dart';
 import 'package:daxy_common/daxy_common.dart';
 import 'package:flexible_table/flexible_table.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-class ProxyContainerTable extends StatefulWidget {
-  const ProxyContainerTable({super.key});
-
+/// A table of the live proxied request/response sessions.
+///
+/// Rows are rebuilt whenever the container repository changes, auto-scroll to the
+/// newest entry, and highlight anything that was intercepted.  Selecting a row
+/// makes it the session shown in the sub-tabs.
+class const ProxyContainerTable({super.key}) extends StatefulWidget {
   @override
   State createState() => _ProxyContainerTableState();
 }
 
-class _ProxyContainerTableState extends State<ProxyContainerTable> {
+class _ProxyContainerTableState() extends State<ProxyContainerTable> {
   late final ContainerRepository _containerRepository;
   final _controller = FlexTableController();
   final _scrollController = ScrollController();
-  late final _sortController = FlexSortController(controller: _controller);
   late final SessionRepository _sessionRepository;
+  late final _sortController = FlexSortController(controller: _controller);
   final List<StreamSubscription> _subscriptions = [];
 
   @override
@@ -39,6 +42,8 @@ class _ProxyContainerTableState extends State<ProxyContainerTable> {
     _subscriptions.add(
       _containerRepository.toStream().listen((_) {
         _rebuildRows();
+        // If the user is already near the bottom, keep following the newest
+        // entries as they stream in.
         SchedulerBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             final maxExtant = _scrollController.position.maxScrollExtent;
@@ -72,6 +77,7 @@ class _ProxyContainerTableState extends State<ProxyContainerTable> {
     const interceptedStyle = TextStyle(color: DaxyTheme.accentCyan);
 
     for (final container in _containerRepository.containers) {
+      // A Builder gives each cell its own context so it can look up providers.
       Widget builder({required Widget child}) => Builder(builder: (_) => child);
       rows.add(
         FlexTableRow(
@@ -84,8 +90,8 @@ class _ProxyContainerTableState extends State<ProxyContainerTable> {
                   child: container.intercepted
                       ? Icon(
                           Icons.check_circle,
-                          size: 14.0,
                           color: DaxyTheme.accentCyan,
+                          size: 14.0,
                         )
                       : SizedBox.shrink(),
                 ),
@@ -282,7 +288,6 @@ class _ProxyContainerTableState extends State<ProxyContainerTable> {
             selectedColor: DaxyTheme.accent.withValues(alpha: 0.3),
           ),
           dataStyle: DaxyTheme.monospace.copyWith(fontSize: 12),
-          headers: columns,
           headerBuilder: FlexSortHeaderCellBuilder(
             ascendingIcon: const Icon(
               Icons.arrow_downward,
@@ -296,6 +301,7 @@ class _ProxyContainerTableState extends State<ProxyContainerTable> {
               size: 16.0,
             ),
           ),
+          headers: columns,
           initialColumnSizes: [
             FlexTableColumnSize(size: 48.0),
             ...[

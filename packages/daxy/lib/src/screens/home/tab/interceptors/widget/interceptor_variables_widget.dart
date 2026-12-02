@@ -7,19 +7,22 @@ import 'package:daxy/src/core/repository/session_repository.dart';
 import 'package:daxy/src/core/service/daxy_service.dart';
 import 'package:daxy/src/core/theme/daxy_theme.dart';
 import 'package:daxy/src/screens/home/tab/interceptors/widget/interceptor_section.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:yaml_writer/yaml_writer.dart';
 import 'package:yaon/yaon.dart';
 
-class InterceptorVariablesWidget extends StatefulWidget {
-  const InterceptorVariablesWidget({super.key});
-
+/// Edits the variables an interceptor sets, entered as YAML.
+///
+/// As the user types, the YAML is parsed into the working interceptor's
+/// variables.  When a request is selected, any `${...}` template expression the
+/// cursor sits inside is evaluated live and its result shown below.
+class const InterceptorVariablesWidget({super.key}) extends StatefulWidget {
   @override
   State createState() => _InterceptorVariablesWidgetState();
 }
 
-class _InterceptorVariablesWidgetState extends State<InterceptorVariablesWidget>
+class _InterceptorVariablesWidgetState() extends State<InterceptorVariablesWidget>
     with SingleTickerProviderStateMixin {
   late final _animationController = AnimationController(
     duration: DaxyAnimation.standardDuration,
@@ -35,19 +38,6 @@ class _InterceptorVariablesWidgetState extends State<InterceptorVariablesWidget>
   late final SessionRepository _sessionRepository;
 
   var _expression = '';
-
-  DaxyProxyEntryContainer? get container {
-    DaxyProxyEntryContainer? result;
-    final id = _sessionRepository.selectedRequestId;
-
-    if (id != null) {
-      result = _containerRepository.containers.firstWhereOrNull(
-        (c) => c.id == id,
-      );
-    }
-
-    return result;
-  }
 
   @override
   void initState() {
@@ -89,13 +79,32 @@ class _InterceptorVariablesWidgetState extends State<InterceptorVariablesWidget>
     super.dispose();
   }
 
+  /// The container for the currently selected request, or `null` when none is
+  /// selected.
+  DaxyProxyEntryContainer? get container {
+    DaxyProxyEntryContainer? result;
+    final id = _sessionRepository.selectedRequestId;
+
+    if (id != null) {
+      result = _containerRepository.containers.firstWhereOrNull(
+        (c) => c.id == id,
+      );
+    }
+
+    return result;
+  }
+
   void _textListener() async {
+    // When a request is selected and the cursor is inside a ${...} template,
+    // evaluate just that expression and display its resolved value.
     final container = this.container;
     if (container != null) {
       final text = _controller.text;
       final cursor = _controller.selection.start;
 
       var expStart = -1;
+      // Scan backwards from the cursor for the opening `${` that begins the
+      // template the user is editing, stopping at the start of the line.
       for (var i = cursor - 2; i > 0; i--) {
         final ch = text.substring(i, i + 2);
         if (text.substring(i, i + 1) == '\n') {
@@ -165,6 +174,8 @@ class _InterceptorVariablesWidgetState extends State<InterceptorVariablesWidget>
           focusNode: _focusNode,
           maxLines: 5,
           onChanged: (value) {
+            // Reparse the YAML on each keystroke and store the resulting
+            // variables on the working interceptor, surfacing parse errors.
             try {
               final variables = <String, dynamic>{};
               variables.addAll(yaon.parse(value.trim().isEmpty ? '{}' : value));

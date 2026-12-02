@@ -1,3 +1,4 @@
+/// The origin of a variable and, consequently, whether it is persisted.
 enum VariableType {
   /// Variables input via the Daxy GUI or edited via storage and persisted by
   /// the server.

@@ -6,18 +6,21 @@ import 'package:daxy/src/screens/home/tab/interceptors/widget/interceptor_condit
 import 'package:daxy/src/screens/home/tab/interceptors/widget/interceptor_section.dart';
 import 'package:daxy/src/screens/home/tab/interceptors/widget/interceptor_variables_widget.dart';
 import 'package:daxy_common/daxy_common.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_typeahead/flutter_typeahead.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-class InterceptorSubTab extends StatefulWidget {
-  const InterceptorSubTab({super.key});
-
+/// The editor for the interceptor that is currently being worked on.
+///
+/// Renders the "Core" (URI, plugin, when-to-intercept, override, delay),
+/// "Conditions", and "Variables" sections, mutating
+/// `SessionRepository.workingInterceptor` as the fields change.
+class const InterceptorSubTab({super.key}) extends StatefulWidget {
   @override
   State createState() => _InterceptorSubTabState();
 }
 
-class _InterceptorSubTabState extends State<InterceptorSubTab> {
+class _InterceptorSubTabState() extends State<InterceptorSubTab> {
   late final InputError _inputError;
   final _interceptOnController = TextEditingController();
   final _overrideController = TextEditingController();
@@ -35,6 +38,8 @@ class _InterceptorSubTabState extends State<InterceptorSubTab> {
     final locator = context.read<RepositoryLocator>();
     _sessionRepository = locator.sessionRepository;
 
+    // Seed the local editor state from the working interceptor so the fields
+    // reflect what is currently being edited.
     _delay = _sessionRepository.workingInterceptor.responder.delay;
     _interceptOnController.text =
         _sessionRepository.workingInterceptor.on.display;
@@ -48,6 +53,9 @@ class _InterceptorSubTabState extends State<InterceptorSubTab> {
     super.dispose();
   }
 
+  /// Builds the "Conditions" section.  A trailing blank condition is appended so
+  /// the user can add a new one; editing/deleting a condition rewrites the
+  /// working interceptor's condition list.
   Widget _buildConditionsSection(BuildContext context) {
     final emptyCondition = InterceptorCondition.empty();
     final conditions = [
@@ -92,6 +100,8 @@ class _InterceptorSubTabState extends State<InterceptorSubTab> {
     );
   }
 
+  /// Builds the "Core" section: URI, plugin, when-to-intercept, override, and
+  /// delay fields.
   Widget _buildCoreSection(BuildContext context) {
     return InterceptorSection(
       title: 'Core',
@@ -117,17 +127,7 @@ class _InterceptorSubTabState extends State<InterceptorSubTab> {
             SizedBox(
               width: 200.0,
               child: TypeAheadField<String>(
-                builder: (context, controller, focusNode) {
-                  return TextField(
-                    controller: controller,
-                    decoration: InputDecoration(labelText: 'Intercept on'),
-                    focusNode: focusNode,
-                  );
-                },
                 controller: _interceptOnController,
-                itemBuilder: (context, value) {
-                  return ListTile(title: Text(value));
-                },
                 onSelected: (value) {
                   _sessionRepository.workingInterceptor = _sessionRepository
                       .workingInterceptor
@@ -136,6 +136,16 @@ class _InterceptorSubTabState extends State<InterceptorSubTab> {
                 },
                 suggestionsCallback: (search) =>
                     Future.value(['Request', 'Response']),
+                builder: (context, controller, focusNode) {
+                  return TextField(
+                    controller: controller,
+                    decoration: InputDecoration(labelText: 'Intercept on'),
+                    focusNode: focusNode,
+                  );
+                },
+                itemBuilder: (context, value) {
+                  return ListTile(title: Text(value));
+                },
               ),
             ),
             const SizedBox(width: DaxyPadding.lg),
@@ -191,6 +201,8 @@ class _InterceptorSubTabState extends State<InterceptorSubTab> {
     );
   }
 
+  /// Builds the "Responder" section: which phase the responder applies to
+  /// (override) and any artificial delay to inject before responding.
   Widget _buildResponderSection(BuildContext context) {
     return InterceptorSection(
       title: 'Responder',
@@ -199,25 +211,15 @@ class _InterceptorSubTabState extends State<InterceptorSubTab> {
           width: double.infinity,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Row(
                 mainAxisSize: MainAxisSize.max,
                 children: [
                   Expanded(
                     child: TypeAheadField<String>(
-                      builder: (context, controller, focusNode) {
-                        return TextField(
-                          controller: controller,
-                          decoration: InputDecoration(labelText: 'Override'),
-                          focusNode: focusNode,
-                        );
-                      },
                       controller: _overrideController,
-                      itemBuilder: (context, value) {
-                        return ListTile(title: Text(value));
-                      },
                       onSelected: (value) {
                         _on = ProxyOnType.lookup(value);
                         _overrideController.text = value;
@@ -233,6 +235,16 @@ class _InterceptorSubTabState extends State<InterceptorSubTab> {
                         ProxyOnType.request.display,
                         ProxyOnType.response.display,
                       ]),
+                      builder: (context, controller, focusNode) {
+                        return TextField(
+                          controller: controller,
+                          decoration: InputDecoration(labelText: 'Override'),
+                          focusNode: focusNode,
+                        );
+                      },
+                      itemBuilder: (context, value) {
+                        return ListTile(title: Text(value));
+                      },
                     ),
                   ),
                   const SizedBox(width: DaxyPadding.lg),
@@ -288,6 +300,7 @@ class _InterceptorSubTabState extends State<InterceptorSubTab> {
 
   @override
   Widget build(BuildContext context) {
+    // Stack the Core, Conditions, Responder, and Variables sections vertically.
     return SingleChildScrollView(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: DaxyPadding.lg),

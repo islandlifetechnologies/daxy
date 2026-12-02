@@ -7,20 +7,25 @@ import 'package:daxy/src/core/repository/variable_repository.dart';
 import 'package:daxy/src/core/service/daxy_service.dart';
 import 'package:daxy/src/core/theme/daxy_theme.dart';
 import 'package:daxy/src/widgets/context_widget.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_monaco/flutter_monaco.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-class ProxiedExpressionEvaluator extends StatefulWidget {
-  const ProxiedExpressionEvaluator({required this.container, super.key});
-
-  final DaxyProxyEntryContainer container;
-
+/// An interactive `${...}` expression tester for a selected proxied entry.
+///
+/// As the user types an expression it is evaluated against the container's
+/// request/response context via [DaxyService.evaluateExpression], and the result
+/// is shown in a read-only JSON view.
+class const ProxiedExpressionEvaluator({
+  /// The proxied request/response the expression is evaluated against.
+  required final DaxyProxyEntryContainer container,
+  super.key,
+}) extends StatefulWidget {
   @override
   State createState() => _ProxiedExpressionEvaluatorState();
 }
 
-class _ProxiedExpressionEvaluatorState
+class _ProxiedExpressionEvaluatorState()
     extends State<ProxiedExpressionEvaluator> {
   final _controller = TextEditingController();
   late final DaxyService _service;
@@ -52,6 +57,8 @@ class _ProxiedExpressionEvaluatorState
         expression: expression,
       );
 
+      // Render the result for display: bytes as base64, structured values as
+      // pretty JSON, everything else as its string form.
       if (result is List<int>) {
         evaluated = base64Encode(result);
       } else {
@@ -156,13 +163,13 @@ class _ProxiedExpressionEvaluatorState
                           top: 0,
                           child: Center(
                             child: IconButton(
-                              onPressed: () {
-                                _controller.text = '';
-                              },
                               icon: Icon(
                                 Icons.clear,
                                 color: DaxyTheme.dangerLight,
                               ),
+                              onPressed: () {
+                                _controller.text = '';
+                              },
                             ),
                           ),
                         ),

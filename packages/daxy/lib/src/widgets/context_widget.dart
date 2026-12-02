@@ -1,25 +1,30 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_monaco/flutter_monaco.dart';
+import 'package:material_ui/material_ui.dart';
 
-class ContextWidget extends StatefulWidget {
-  const ContextWidget({
-    super.key,
-    this.language = MonacoLanguage.yaml,
-    this.onChanged,
-    required this.onReady,
-  });
+/// A Monaco editor view used to display or edit a JSON/YAML context.
+///
+/// The editor is read-only unless an [onChanged] is supplied, and shows a
+/// loading spinner until the Monaco controller reports it is ready.
+class const ContextWidget({
+  super.key,
 
-  final MonacoLanguage language;
-  final ValueChanged<String>? onChanged;
-  final ValueChanged<MonacoController> onReady;
+  /// The language the editor should use for syntax highlighting.
+  final MonacoLanguage language = MonacoLanguage.yaml,
 
+  /// Invoked when the user edits the content; when `null` the editor is
+  /// read-only.
+  final ValueChanged<String>? onChanged,
+
+  /// Invoked once the Monaco controller is available so a parent can bind to it.
+  required final ValueChanged<MonacoController> onReady,
+}) extends StatefulWidget {
   @override
   State createState() => _ContextWidgetState();
 }
 
-class _ContextWidgetState extends State<ContextWidget> {
+class _ContextWidgetState() extends State<ContextWidget> {
   var _ready = false;
 
   Widget _buildMonaco(BuildContext context) => MonacoEditor(
@@ -27,6 +32,7 @@ class _ContextWidgetState extends State<ContextWidget> {
         SizedBox.expand(child: ColoredBox(color: Color(0xff1e1e1e))),
     onReady: (controller) {
       widget.onReady(controller);
+      // Defer the ready flag a beat so the editor has time to render.
       Timer(const Duration(milliseconds: 250), () {
         if (mounted) {
           setState(() => _ready = true);

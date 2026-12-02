@@ -1,32 +1,35 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
-class DaxyAnimation {
-  const DaxyAnimation._();
-
+/// Shared animation defaults used across the GUI.
+class const DaxyAnimation._() {
+  /// The default easing curve for transitions.
   static const standardCurve = Curves.fastEaseInToSlowEaseOut;
+
+  /// The default duration for transitions.
   static const standardDuration = Duration(milliseconds: 300);
 }
 
-class DaxyPadding {
-  const DaxyPadding._();
-
-  static const sm = 4.0;
-  static const md = 8.0;
+/// A small scale of padding values used throughout the GUI.
+class const DaxyPadding._() {
+  /// Large (16 logical pixels).
   static const lg = 16.0;
+
+  /// Medium (8 logical pixels).
+  static const md = 8.0;
+
+  /// Small (4 logical pixels).
+  static const sm = 4.0;
+
+  /// Extra-large (24 logical pixels).
   static const xl = 24.0;
 }
 
-class DaxyTheme {
-  const DaxyTheme._();
-
-  static final monospace = TextStyle(
-    color: DaxyTheme.textPrimary,
-    fontFamily: 'monospace',
-    fontFamilyFallback: <String>['Courier', 'Courier New'],
-  );
+/// The application's [ThemeData] and the color/typography constants that back it.
+class const DaxyTheme._() {
+  /// The primary accent color used for filled buttons and highlights.
+  static const accent = Color(0xFF7C3AED);
 
   // ── Core Palette ──
-  static const accent = Color(0xFF7C3AED);
   static const accentBlue = Color(0xFF1F6FEB);
   static const accentCyan = Color(0xFF06B6D4);
   static const accentLight = Color(0xFFB794F4);
@@ -52,11 +55,20 @@ class DaxyTheme {
   static const textHint = Color(0xFF484F58);
   static const textPrimary = Color(0xFFE6EDF3);
   static const textSecondary = Color(0xFF8B949E);
+  /// The monospace font used for code-like content (bodies, URIs, etc.).
+  static final monospace = TextStyle(
+    color: DaxyTheme.textPrimary,
+    fontFamily: 'monospace',
+    fontFamilyFallback: <String>['Courier', 'Courier New'],
+  );
 
+  /// Builds the app's dark [ThemeData], layering the Daxy palette and component
+  /// styles on top of the Material 3 dark theme.
   static ThemeData get theme {
     final base = ThemeData.dark(useMaterial3: true);
 
     return base.copyWith(
+      canvasColor: background,
       colorScheme: const ColorScheme.dark(
         error: error,
         onSecondary: Colors.white,
@@ -67,7 +79,6 @@ class DaxyTheme {
         surface: surface,
         surfaceContainerHighest: surfaceContainer,
       ),
-      canvasColor: background,
       dialogTheme: DialogThemeData(
         backgroundColor: background,
         shape: RoundedRectangleBorder(),
@@ -81,21 +92,21 @@ class DaxyTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: primary,
-          foregroundColor: background,
           enabledMouseCursor: SystemMouseCursors.click,
+          foregroundColor: background,
           padding: const EdgeInsets.symmetric(
             horizontal: DaxyPadding.xl,
             vertical: DaxyPadding.lg,
           ),
           shape: RoundedRectangleBorder(),
-          textStyle: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+          textStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: accent,
-          foregroundColor: Colors.white,
           enabledMouseCursor: SystemMouseCursors.click,
+          foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(),
         ),
       ),
@@ -134,10 +145,10 @@ class DaxyTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: onSurfaceDim,
           enabledMouseCursor: SystemMouseCursors.click,
+          foregroundColor: onSurfaceDim,
           shape: RoundedRectangleBorder(),
-          textStyle: TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+          textStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
         ),
       ),
     );

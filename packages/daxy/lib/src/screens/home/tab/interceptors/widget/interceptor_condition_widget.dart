@@ -6,50 +6,43 @@ import 'package:daxy/src/core/repository/session_repository.dart';
 import 'package:daxy/src/core/service/daxy_service.dart';
 import 'package:daxy/src/core/theme/daxy_theme.dart';
 import 'package:daxy_common/daxy_common.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-class InterceptorConditionWidget extends StatefulWidget {
-  InterceptorConditionWidget({
-    required this.condition,
-    required this.onChanged,
-    required this.onDelete,
-  }) : super(key: ValueKey(condition.id));
-
-  final InterceptorCondition condition;
-
-  final ValueChanged<InterceptorCondition> onChanged;
-  final VoidCallback? onDelete;
+/// An editable [InterceptorCondition] row (context path + criteria) with a live
+/// preview of the resolved value.
+///
+/// While a request is selected, typing in either field evaluates the context path
+/// as a template expression against the selected container and shows the result,
+/// so the author can see what the criteria will be compared against.
+// ignore: prefer_const_constructors_in_immutables
+class InterceptorConditionWidget({
+  /// The condition being edited.
+  required final InterceptorCondition condition,
+  /// Invoked with an updated [InterceptorCondition] as the fields change.
+  required final ValueChanged<InterceptorCondition> onChanged,
+  /// Invoked when the user requests this condition be removed; `null` hides the
+  /// delete button.
+  required final VoidCallback? onDelete,
+}) extends StatefulWidget {
+  this : super(key: ValueKey(condition.id));
 
   @override
   State createState() => _InterceptorConditionState();
 }
 
-class _InterceptorConditionState extends State<InterceptorConditionWidget>
+class _InterceptorConditionState() extends State<InterceptorConditionWidget>
     with SingleTickerProviderStateMixin {
   late final AnimationController _animationController;
   late final ContainerRepository _containerRepository;
   final _contextPathController = TextEditingController();
   final _expressionController = TextEditingController();
-  late final DaxyService _service;
-  late final SessionRepository _sessionRepository;
   final _expressionFocusNode = FocusNode();
   final _focusNode = FocusNode();
+  late final DaxyService _service;
+  late final SessionRepository _sessionRepository;
   String? _contextPath;
   String? _criteria;
-
-  DaxyProxyEntryContainer? get container {
-    DaxyProxyEntryContainer? result;
-    final id = _sessionRepository.selectedRequestId;
-
-    if (id != null) {
-      result = _containerRepository.containers.firstWhereOrNull(
-        (c) => c.id == id,
-      );
-    }
-
-    return result;
-  }
 
   @override
   void initState() {
@@ -91,6 +84,21 @@ class _InterceptorConditionState extends State<InterceptorConditionWidget>
     super.dispose();
   }
 
+  /// The container for the currently selected request, or `null` when none is
+  /// selected.
+  DaxyProxyEntryContainer? get container {
+    DaxyProxyEntryContainer? result;
+    final id = _sessionRepository.selectedRequestId;
+
+    if (id != null) {
+      result = _containerRepository.containers.firstWhereOrNull(
+        (c) => c.id == id,
+      );
+    }
+
+    return result;
+  }
+
   void _update() async {
     final contextPath = _contextPath?.trim();
     final criteria = _criteria?.trim();
@@ -107,6 +115,8 @@ class _InterceptorConditionState extends State<InterceptorConditionWidget>
       );
     }
 
+    // When a request is selected, show the value the context path resolves to so
+    // the author can validate the criteria against real data.
     final c = container;
     if (c != null) {
       if (contextPath == null || contextPath.isEmpty) {

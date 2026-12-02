@@ -5,7 +5,7 @@ repository: https://github.com/islandlifetech/daxy
 version: 2.0.0
 
 environment:
-  sdk: ^3.12.0
+  sdk: ^3.13.0
 resolution: workspace
 
 dependencies:
@@ -16,13 +16,14 @@ dependencies:
   flexible_table: ^3.0.0
   flutter:
     sdk: flutter
-  flutter_monaco: ^3.4.2
+  flutter_monaco: ^4.0.0
   flutter_typeahead: ^6.0.0
   go_router: ^17.3.0
   google_fonts: ^8.2.0
   intl: ^0.20.3
   json_rpc_2: ^4.1.0
   logging: ^1.3.0
+  material_ui: ^1.10.0
   meta: ^1.18.0
   multi_split_view: ^3.6.2
   provider: ^6.1.5+1
@@ -38,7 +39,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
 
-# dependency_overrides: 
+# dependency_overrides:
 #   daxy_common:
 #     path: ../daxy_common
 
@@ -57,6 +58,6 @@ flutter_launcher_icons:
     image_path: assets_src/icon.png
     generate: true
   web:
-    background_color: '#ffffff'
+    background_color: "#ffffff"
     image_path: assets_src/icon.png
     generate: true

@@ -2,9 +2,13 @@ import 'package:daxy/src/core/model/tabs.dart';
 import 'package:daxy/src/screens/home/home_screen.dart';
 import 'package:go_router/go_router.dart';
 
-class Routes {
-  const Routes._();
-
+/// Builds the application's [GoRouter] configuration.
+class const Routes._() {
+  /// Returns the [GoRouter] that powers [MaterialApp.router].
+  ///
+  /// A single [ShellRoute] hosts the [HomeScreen] chrome and generates one
+  /// sub-route per [Tabs] value (via [Tabs.route]).  The root `/` path
+  /// redirects to the default [Tabs.proxy] tab.
   static GoRouter routerConfig() => GoRouter(
     initialLocation: '/',
     routes: <RouteBase>[
@@ -13,14 +17,16 @@ class Routes {
         routes: [
           for (final tab in Tabs.values)
             GoRoute(
-              path: tab.route,
               builder: (context, state) => HomeScreen(tabIndex: tab.index),
+              path: tab.route,
             ),
         ],
       ),
+      // Landing on the root path sends the user to the proxy tab.
       GoRoute(path: '/', redirect: (_, _) => Tabs.proxy.route),
     ],
   );
 }
 
+/// The home tabs as rendered by [HomeScreen].
 enum HomeTab { proxy, interceptors, logs }

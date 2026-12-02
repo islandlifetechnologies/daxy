@@ -1,26 +1,20 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vector_math/vector_math_64.dart' as v;
 
-class ActionDenied extends StatefulWidget {
-  const ActionDenied({
-    required this.child,
-    this.duration = const Duration(milliseconds: 500),
-    super.key,
-    required this.stream,
-  });
-
-  final Widget child;
-  final Duration duration;
-  final Stream<void> stream;
-
+class const ActionDenied({
+  final Duration duration = const Duration(milliseconds: 500),
+  super.key,
+  required final Stream<void> stream,
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State createState() => _ActionDeniedState();
 }
 
-class _ActionDeniedState extends State<ActionDenied>
+class _ActionDeniedState() extends State<ActionDenied>
     with SingleTickerProviderStateMixin {
   late final _animationController = AnimationController(
     duration: widget.duration,

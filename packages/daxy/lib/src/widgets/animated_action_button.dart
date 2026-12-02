@@ -2,49 +2,37 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:daxy/src/core/theme/daxy_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vector_math/vector_math_64.dart' as v;
 
-class AnimatedActionButton extends StatefulWidget {
-  const AnimatedActionButton({
-    required this.child,
-    this.curve = Curves.fastOutSlowIn,
-    required this.errorBuilder,
-    this.errorDuration = const Duration(milliseconds: 500),
-    super.key,
-    this.loadingColor = DaxyTheme.textPrimary,
-    required this.onPressed,
-    this.size = const Size(240.0, 40.0),
-    required this.successBuilder,
-    this.successDuration = const Duration(seconds: 2),
-  });
-
-  final Widget child;
-  final Curve curve;
-  final WidgetBuilder errorBuilder;
-  final Duration errorDuration;
-  final Color loadingColor;
-  final FutureOr<bool> Function()? onPressed;
-  final Size size;
-  final WidgetBuilder successBuilder;
-  final Duration successDuration;
-
+class const AnimatedActionButton({
+  final Curve curve = Curves.fastOutSlowIn,
+  required final WidgetBuilder errorBuilder,
+  final Duration errorDuration = const Duration(milliseconds: 500),
+  super.key,
+  final Color loadingColor = DaxyTheme.textPrimary,
+  required final FutureOr<bool> Function()? onPressed,
+  final Size size = const Size(240.0, 40.0),
+  required final WidgetBuilder successBuilder,
+  final Duration successDuration = const Duration(seconds: 2),
+  required final Widget child,
+}) extends StatefulWidget {
   @override
   State createState() => _AnimatedActionButtonState();
 }
 
-class _AnimatedActionButtonState extends State<AnimatedActionButton>
+class _AnimatedActionButtonState() extends State<AnimatedActionButton>
     with TickerProviderStateMixin {
   late final _errorController = AnimationController(
     duration: widget.errorDuration,
     vsync: this,
   );
+  final List<StreamSubscription> _subscriptions = [];
   late final Animation<double> _successAnimation;
   late final _successController = AnimationController(
     duration: widget.successDuration,
     vsync: this,
   );
-  final List<StreamSubscription> _subscriptions = [];
 
   var _loading = false;
 

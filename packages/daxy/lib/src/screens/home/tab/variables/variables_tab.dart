@@ -8,21 +8,22 @@ import 'package:daxy/src/widgets/animated_action_button.dart';
 import 'package:daxy/src/widgets/daxy_error_widget.dart';
 import 'package:daxy/src/widgets/daxy_tab_bar.dart';
 import 'package:daxy_common/daxy_common.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_monaco/flutter_monaco.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:yaml_writer/yaml_writer.dart';
 import 'package:yaon/yaon.dart';
 
-class VariablesTab extends StatefulWidget {
-  const VariablesTab({super.key});
-
+/// The variables tab: a Monaco YAML editor for the user-editable standard
+/// variables and a read-only view of the transient variables created by
+/// interceptors.
+class const VariablesTab({super.key}) extends StatefulWidget {
   @override
   State createState() => _VariablesTabState();
 }
 
-class _VariablesTabState extends State<VariablesTab> {
+class _VariablesTabState() extends State<VariablesTab> {
   late final VariableRepository _repository;
 
   var _index = 0;
@@ -47,9 +48,11 @@ class _VariablesTabState extends State<VariablesTab> {
           stream: _repository.toStream(),
           builder: (context, _) => DaxyTabBar(
             onChanged: (index) => setState(() => _index = index),
+            // One tab per VariableType (standard, then transient).
             tabs: [for (final type in VariableType.values) type.display],
           ),
         ),
+        // Show only the editor for the selected variable type.
         Expanded(
           child: [
             for (final type in VariableType.values)
@@ -64,16 +67,17 @@ class _VariablesTabState extends State<VariablesTab> {
   }
 }
 
-class _VariableEditor extends StatefulWidget {
-  const _VariableEditor({super.key, required this.type});
+class const _VariableEditor({
+  super.key,
 
-  final VariableType type;
-
+  /// Which variable collection this editor shows (standard or transient).
+  required final VariableType type,
+}) extends StatefulWidget {
   @override
   State createState() => _VariableEditorState();
 }
 
-class _VariableEditorState extends State<_VariableEditor> {
+class _VariableEditorState() extends State<_VariableEditor> {
   final _logger = Logger('_VariableEditorState');
   late final VariableRepository _repository;
   late final DaxyService _service;
@@ -83,14 +87,6 @@ class _VariableEditorState extends State<_VariableEditor> {
   var _error = '';
   var _ready = false;
   var _value = '';
-
-  String get error => _error;
-  set error(String error) {
-    _error = error;
-    if (mounted) {
-      setState(() {});
-    }
-  }
 
   @override
   void initState() {
@@ -107,11 +103,19 @@ class _VariableEditorState extends State<_VariableEditor> {
           _updateContent();
         });
   }
-
   @override
   void dispose() {
     _subscription.cancel();
     super.dispose();
+  }
+
+  String get error => _error;
+
+  set error(String error) {
+    _error = error;
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   Future<void> _updateContent() async {
@@ -160,6 +164,7 @@ class _VariableEditorState extends State<_VariableEditor> {
     },
     options: EditorOptions(
       language: MonacoLanguage.yaml,
+      // Transient variables come from interceptors, so they are read-only.
       readOnly: widget.type == VariableType.transient,
       theme: MonacoTheme.vsDark,
     ),

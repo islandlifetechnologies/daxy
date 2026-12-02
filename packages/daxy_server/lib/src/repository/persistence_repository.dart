@@ -1,28 +1,42 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:daxy_common/daxy_common.dart';
+import 'package:file/file.dart';
+import 'package:file/local.dart';
 import 'package:logging/logging.dart';
+import 'package:meta/meta.dart';
 import 'package:path/path.dart';
 import 'package:yaml_writer/yaml_writer.dart';
 import 'package:yaon/yaon.dart';
 
+/// Notifies a listener that a [PersistCollection] changed, passing the freshly
+/// read [entries].
 typedef PersistenceChanged =
     void Function(PersistCollection colletion, Map<String, dynamic> entries);
 
+/// Factory that builds a [PersistenceRepository] wired to an [onChanged] hook.
 typedef PersistenceFactory =
     PersistenceRepository Function({required PersistenceChanged onChanged});
 
-class PersistenceRepository {
-  PersistenceRepository({required this._onChanged, required this.root});
-
+/// Reads and writes persisted interceptors and variables as YAML files under a
+/// [root] directory.
+///
+/// Each [PersistCollection] lives in its own subdirectory, with one `.yaml` file
+/// per record (named by id). Disk changes are watched and reloaded via
+/// [_reload], which notifies [_onChanged].
+class PersistenceRepository({
+  @visibleForTesting final FileSystem _fs = const LocalFileSystem(),
+  /// Notified whenever a collection is reloaded.
+  required final PersistenceChanged _onChanged,
+  /// The directory that holds the per-collection subdirectories.
+  required final Directory root,
+}) {
   static final _logger = Logger('PersistenceRepository');
 
-  final Directory root;
-
-  final PersistenceChanged _onChanged;
   final _subscriptions = <StreamSubscription>[];
 
+  /// True while a bulk delete is running so the resulting file-watch events do
+  /// not each trigger a separate reload.
   var _batching = false;
 
   /// Deletes an individual record within a [collection].
@@ -31,7 +45,7 @@ class PersistenceRepository {
     required String id,
   }) async {
     _logger.fine('delete(${collection.name}, $id)');
-    final file = File('${root.path}/${collection.name}/$id.yaml');
+    final file = _fs.file('${root.path}/${collection.name}/$id.yaml');
 
     if (file.existsSync()) {
       file.deleteSync();
@@ -43,14 +57,13 @@ class PersistenceRepository {
     _logger.fine('deleteAll(${collection.name})');
     try {
       _batching = true;
-      Directory(
-        '${root.path}/${collection.name}',
-      ).listSync().whereType<File>().forEach((file) => file.deleteSync());
+      _fs.directory('${root.path}/${collection.name}').listSync().whereType<File>().forEach((file) => file.deleteSync());
     } finally {
       _batching = false;
     }
   }
 
+  /// Cancels all file-watch subscriptions.
   Future<void> dispose() async {
     for (final sub in _subscriptions) {
       // ignore: unawaited_futures
@@ -59,6 +72,8 @@ class PersistenceRepository {
     _subscriptions.clear();
   }
 
+  /// Ensures the [root] and per-collection directories exist and starts watching
+  /// each directory for changes, which are reloaded via [_reload].
   Future<void> initialize() async {
     for (final sub in _subscriptions) {
       // ignore: unawaited_futures
@@ -71,7 +86,7 @@ class PersistenceRepository {
     }
 
     for (final p in PersistCollection.values) {
-      final dir = Directory('${root.path}/${p.name}');
+      final dir = _fs.directory('${root.path}/${p.name}');
       if (!dir.existsSync()) {
         dir.createSync(recursive: true);
       }
@@ -80,6 +95,8 @@ class PersistenceRepository {
     }
   }
 
+  /// Dispatches a [PersistenceParams] operation to the matching read/write
+  /// method, returning that method's result.
   Future<dynamic> persist({required PersistenceParams params}) async {
     switch (params.mode) {
       case PersistMode.delete:
@@ -107,7 +124,7 @@ class PersistenceRepository {
     required String id,
   }) async {
     _logger.fine('read(${collection.name}, $id)');
-    final file = File('${root.path}/${collection.name}/$id.yaml');
+    final file = _fs.file('${root.path}/${collection.name}/$id.yaml');
     if (file.existsSync()) {
       try {
         final data = yaon.parse(await file.readAsString());
@@ -135,7 +152,7 @@ class PersistenceRepository {
     required dynamic value,
   }) async {
     _logger.fine('write(${collection.name}, $id)');
-    final file = File('${root.path}/${collection.name}/$id.yaml');
+    final file = _fs.file('${root.path}/${collection.name}/$id.yaml');
     if (!file.existsSync()) {
       file.createSync(recursive: true);
     }
@@ -145,15 +162,17 @@ class PersistenceRepository {
     );
   }
 
+  /// Loads every record in a [collection] from disk and notifies [_onChanged].
+  ///
+  /// When [_batching] is set, the load is skipped (the map is left empty) to
+  /// avoid a flood of notifications during a bulk delete, unless [force] is set.
   Future<Map<String, dynamic>> _reload(
     PersistCollection collection, {
     bool force = false,
   }) async {
     final records = <String, dynamic>{};
     if (!_batching || force) {
-      final files = Directory(
-        '${root.path}/${collection.name}',
-      ).listSync().whereType<File>();
+      final files = _fs.directory('${root.path}/${collection.name}').listSync().whereType<File>();
 
       for (final file in files) {
         try {

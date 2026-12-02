@@ -3,35 +3,49 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:daxy_client/daxy_client.dart';
 import 'package:daxy_common/daxy_common.dart';
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:uuid/uuid.dart';
 
-class ProxiedClient implements http.Client {
-  ProxiedClient({
-    http.Client? baseClient,
-    required this._client,
-    this._plugin = 'http',
-  }) : _baseClient = baseClient ?? http.Client();
+/// An `http.Client` that routes every request through a [DaxyClient].
+///
+/// Instead of making its own network calls, [ProxiedClient] hands each request
+/// to the Daxy server via [DaxyClient.proxy].  The server can let an
+/// interceptor answer the request or, when nothing matches, call back to the
+/// `onExecute` callback supplied here so the real call is performed by
+/// [_baseClient].  This lets an existing `package:http` program be observed or
+/// rewritten by Daxy without changing its call sites.
+class ProxiedClient({
+  http.Client? baseClient,
+  /// The application-side client that forwards requests to the Daxy server.
+  required final DaxyClient _client,
+  /// The plugin name recorded on each [DaxyProxyEntry], used by the server to
+  /// attribute requests to this plugin.
+  final String _plugin = 'http',
+}) implements http.Client {
+  this : _baseClient = baseClient ?? http.Client();
 
   static final _logger = Logger('ProxiedClient');
 
+  /// The client that performs the real network call when the server asks for a
+  /// live execution via `onExecute`.
   final http.Client _baseClient;
-  final DaxyClient _client;
-  final String _plugin;
 
+  /// No-op: the underlying [_baseClient] is owned by the caller and closed
+  /// through it.
   @override
   void close() {}
 
   @override
   Future<http.Response> delete(
     Uri url, {
-    Map<String, String>? headers,
     Object? body,
     Encoding? encoding,
-  }) => _withProxy('DELETE', url, headers: headers, body: body);
+    Map<String, String>? headers,
+  }) => _withProxy('DELETE', url, body: body, headers: headers);
 
   @override
   Future<http.Response> get(Uri url, {Map<String, String>? headers}) =>
@@ -44,37 +58,48 @@ class ProxiedClient implements http.Client {
   @override
   Future<http.Response> patch(
     Uri url, {
-    Map<String, String>? headers,
     Object? body,
     Encoding? encoding,
-  }) => _withProxy('PATCH', url, headers: headers, body: body);
+    Map<String, String>? headers,
+  }) => _withProxy('PATCH', url, body: body, headers: headers);
 
   @override
   Future<http.Response> post(
     Uri url, {
-    Map<String, String>? headers,
     Object? body,
     Encoding? encoding,
-  }) => _withProxy('POST', url, headers: headers, body: body);
+    Map<String, String>? headers,
+  }) => _withProxy('POST', url, body: body, headers: headers);
 
   @override
   Future<http.Response> put(
     Uri url, {
-    Map<String, String>? headers,
     Object? body,
     Encoding? encoding,
-  }) => _withProxy('PUT', url, headers: headers, body: body);
+    Map<String, String>? headers,
+  }) => _withProxy('PUT', url, body: body, headers: headers);
 
+  /// Unsupported: streaming helpers that return a `String`/`Uint8List` directly
+  /// are not routed through the proxy; callers should use [get] and friends.
   @override
   Future<String> read(Uri url, {Map<String, String>? headers}) {
     throw UnsupportedError('[HttpHandler]: read() is not supported.');
   }
 
+  /// Unsupported: see [read].
   @override
   Future<Uint8List> readBytes(Uri url, {Map<String, String>? headers}) {
     throw UnsupportedError('[HttpHandler]: readBytes() is not supported.');
   }
 
+  /// Handles streamed requests by first draining the request body into a single
+  /// value, then routing it through [_withProxy] and re-wrapping the response
+  /// as a [http.StreamedResponse].
+  ///
+  /// A streamed request does not expose its body as a single object, so the
+  /// chunks are concatenated into bytes.  When the request's content type is
+  /// JSON, those bytes are decoded back to a `String` so the body travels as
+  /// text rather than binary.
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     dynamic body;
@@ -105,18 +130,31 @@ class ProxiedClient implements http.Client {
       headers: response.headers,
       isRedirect: response.isRedirect,
       persistentConnection: response.persistentConnection,
-      request: request,
       reasonPhrase: response.reasonPhrase,
+      request: request,
       response.statusCode,
     );
   }
 
+  /// Builds a [DaxyProxyEntry] for [method]/[url], sends it through
+  /// [_client.proxy] with an `onExecute` callback that performs the real call,
+  /// and converts the server's response back into an [http.Response].
+  ///
+  /// The request body is normalized into a single string before being placed
+  /// into the entry's context: a `String` is kept as-is, a `Map`/`List` is
+  /// JSON-encoded, and binary bodies ([List<int>]/[Uint8List]) are
+  /// base64-encoded so they survive JSON transport.  The `onExecute` callback
+  /// performs the live call against [_baseClient] and packages the response
+  /// back into a [DaxyProxyEntry], keeping JSON bodies pretty-printed, text
+  /// bodies as-is, and anything else base64-encoded.
   Future<http.Response> _withProxy(
     String method,
     Uri url, {
     Object? body,
     Map<String, String>? headers,
   }) async {
+    // Normalize the outgoing body to a string the server can carry: text stays
+    // as text, structured data becomes JSON, and binary becomes base64.
     final encoded = body is String
         ? body
         : (body is Map || body is List
@@ -133,7 +171,7 @@ class ProxiedClient implements http.Client {
       id: const Uuid().v4(),
       method: method,
       plugin: _plugin,
-      timestamp: DateTime.now(),
+      timestamp: clock.now(),
       uri: url,
     );
 
@@ -141,6 +179,7 @@ class ProxiedClient implements http.Client {
       onExecute: () async {
         http.Response res;
 
+        // Perform the real network call for this method.
         switch (method.toUpperCase()) {
           case 'DELETE':
             res = await _baseClient.delete(url, headers: headers);
@@ -164,9 +203,17 @@ class ProxiedClient implements http.Client {
             throw Exception('Unsupported method: $method');
         }
 
+        // NOTE: the response content type is read from the header key
+        // 'content/type', but the standard key is 'content-type' (used for the
+        // request body above). This is almost certainly a typo: because the
+        // header is never present, `contentType` always falls back to
+        // 'application/json', so non-JSON responses may be misclassified. The
+        // code is left unchanged here; fix by using 'content-type'.
         final contentType = res.headers['content/type'] ?? 'application/json';
         var resBody = '';
 
+        // Package the response body for transport: JSON is pretty-printed for
+        // readability, text is kept as-is, and anything else is base64-encoded.
         if (contentType.startsWith('application/json')) {
           try {
             resBody = JsonEncoder.withIndent(

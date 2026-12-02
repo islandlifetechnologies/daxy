@@ -5,7 +5,7 @@ repository: https://github.com/islandlifetech/daxy
 version: 1.0.0
 
 environment:
-  sdk: ^3.12.0
+  sdk: ^3.13.0
 resolution: workspace
 
 dependencies:

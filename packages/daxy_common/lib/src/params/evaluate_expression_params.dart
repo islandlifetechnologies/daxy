@@ -13,14 +13,16 @@ part 'evaluate_expression_params.g.dart';
 /// this will alter the response into an error object to attempt to describe the
 /// result as well as why it cannot be encoded.
 @JsonSerializable(explicitToJson: true)
-class EvaluateExpressionParams implements Jsonable {
-  const EvaluateExpressionParams({
-    this.expression,
-    this.request,
-    this.response,
-    this.result,
-  });
-
+class const EvaluateExpressionParams({
+  /// The expression to evaluate.
+  final String? expression,
+  /// The request from the GUI.
+  final DaxyProxyEntry? request,
+  /// The response from the GUI.
+  final DaxyProxyEntry? response,
+  /// The result from the server's evaluation of the [request].
+  final dynamic result,
+}) implements Jsonable {
   /// Convenience function to create a request from the Daxy GUI to send to the
   /// server.
   factory EvaluateExpressionParams.fromGui({
@@ -41,18 +43,6 @@ class EvaluateExpressionParams implements Jsonable {
   factory EvaluateExpressionParams.fromJson(Map<String, dynamic> json) =>
       _$EvaluateExpressionParamsFromJson(json);
 
-  /// The expression to evaluate.
-  final String? expression;
-
-  /// The request from the GUI.
-  final DaxyProxyEntry? request;
-
-  /// The response from the GUI.
-  final DaxyProxyEntry? response;
-
-  /// The result from the server's evaluation of the [request].
-  final dynamic result;
-
   @override
   Map<String, dynamic> toJson() {
     try {
@@ -62,6 +52,8 @@ class EvaluateExpressionParams implements Jsonable {
 
       return _$EvaluateExpressionParamsToJson(this);
     } catch (e) {
+      // The result isn't JSON-encodable, so describe the failure as an error-
+      // shaped map instead of throwing on the wire.
       return {
         'result': {'exception': e.toString(), 'value': response?.toString()},
       };

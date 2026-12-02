@@ -1,15 +1,16 @@
 name: daxy_common
-description: 'Common code used by all Daxy packages'
+description: "Common code used by all Daxy packages"
 repository: https://github.com/islandlifetech/daxy
 
 version: 1.0.0
 
 environment:
-  sdk: ^3.12.0
+  sdk: ^3.13.0
 resolution: workspace
 
 dependencies:
   args: ^2.7.0
+  clock: ^1.1.3
   json_annotation: ^4.12.0
   json_rpc_2: ^4.1.0
   logging: ^1.3.0

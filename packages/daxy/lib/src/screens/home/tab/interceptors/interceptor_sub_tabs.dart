@@ -10,28 +10,39 @@ import 'package:daxy/src/widgets/animated_action_button.dart';
 import 'package:daxy/src/widgets/context_widget.dart';
 import 'package:daxy/src/widgets/daxy_error_widget.dart';
 import 'package:daxy/src/widgets/daxy_tab_bar.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_monaco/flutter_monaco.dart';
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:yaml_writer/yaml_writer.dart';
 import 'package:yaon/yaon.dart';
 
-class InterceptorSubTabs extends StatefulWidget {
-  const InterceptorSubTabs({super.key});
-
+/// The editor surface for a single [ProxyInterceptor] being worked on.
+///
+/// Presents a two-tab view over the current working interceptor: one tab
+/// ([InterceptorSubTab]) edits the matching rule (URI, plugin, conditions,
+/// responder, variables) and the other edits the responder's context map via a
+/// Monaco editor.  A footer save button pushes the assembled interceptor to the
+/// server through [DaxyService.updateInterceptor].
+class const InterceptorSubTabs({super.key}) extends StatefulWidget {
   @override
   State createState() => _InterceptorSubTabsState();
 }
 
-class _InterceptorSubTabsState extends State<InterceptorSubTabs> {
+class _InterceptorSubTabsState() extends State<InterceptorSubTabs> {
   final _inputError = InputError();
   final _logger = Logger('_InterceptorSubTabsState');
   late final DaxyService _service;
   late final SessionRepository _sessionRepository;
 
+  // The Monaco controller backing the responder-context editor, created once the
+  // editor is ready.  Null until then, so the reformat logic guards for it.
   MonacoController? _contextController;
+
+  // Which of the two sub-tabs (Interceptor editor / Responder Context) is shown.
   var _index = 0;
+
+  // Debounces the reformat so the editor is not re-parsed on every keystroke.
   Timer? _reformatTimer;
 
   @override
@@ -49,6 +60,10 @@ class _InterceptorSubTabsState extends State<InterceptorSubTabs> {
     super.dispose();
   }
 
+  /// Parses the text currently in the responder-context editor, stores it as the
+  /// interceptor's responder [InterceptorResponder.context], and writes the text
+  /// back in normalized YAML.  Parsing errors are swallowed so a half-typed
+  /// value does not disrupt editing.
   void _reformatCode() async {
     final controller = _contextController;
 
@@ -67,6 +82,7 @@ class _InterceptorSubTabsState extends State<InterceptorSubTabs> {
             ),
           );
 
+      // Re-serialize to a canonical YAML form so the user sees a clean view.
       final formatted = YamlWriter(allowUnquotedStrings: true).write(processed);
       await controller.document.setText(formatted);
     } catch (_) {
@@ -77,6 +93,10 @@ class _InterceptorSubTabsState extends State<InterceptorSubTabs> {
     _reformatTimer = null;
   }
 
+  /// Builds the footer save button.  On press it normalizes the interceptor's
+  /// textual fields (an empty plugin defaults to the "match all" regexp `.*`),
+  /// pushes the result to the server, and drives the [AnimatedActionButton]'s
+  /// success/error animation from the outcome.
   Widget _buildSaveButton(BuildContext context) {
     return SizedBox(
       height: 80.0,
@@ -86,6 +106,7 @@ class _InterceptorSubTabsState extends State<InterceptorSubTabs> {
           child: Center(child: const Icon(Icons.cancel)),
         ),
         onPressed: () async {
+          // Bail out early if the condition editor surfaced a validation error.
           if (_inputError.error.isNotEmpty) {
             return false;
           }
@@ -94,6 +115,8 @@ class _InterceptorSubTabsState extends State<InterceptorSubTabs> {
           final description = interceptor.description?.trim();
           final interceptorName = interceptor.interceptorName?.trim();
           var plugin = interceptor.plugin.trim();
+          // An empty plugin means "match every plugin", which the server
+          // represents as the catch-all regexp.
           plugin = plugin.isEmpty ? '.*' : plugin;
           final uri = interceptor.uri.trim();
 

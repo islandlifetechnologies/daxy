@@ -1,3 +1,9 @@
+// Placeholder tests for [ProxyInterceptor].  The body below is currently
+// commented out because it references an older `matches` API that returned a
+// `(match, reason)` pair, which has since been replaced by the server-side
+// interceptor extension (and the `testInterceptors` RPC); the suite is retained
+// as a reference for the intended matching coverage and is re-enabled when the
+// interceptor exposes matching again.
 // import 'dart:convert';
 
 // import 'package:daxy_common/daxy_common.dart';

@@ -1,31 +1,35 @@
 import 'package:daxy/src/core/theme/daxy_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
-class DaxyTabBar extends StatefulWidget {
-  const DaxyTabBar({
-    this.builder = _defaultBuilder,
-    this.index,
-    this.initialIndex = 0,
-    super.key,
-    required this.onChanged,
-    required this.tabs,
-  });
-
-  final Widget Function(Widget tab) builder;
-  final int initialIndex;
-  final int? index;
-  final ValueChanged<int> onChanged;
-  final List<String> tabs;
-
+/// A custom tab bar used throughout Daxy.
+///
+/// Either fully controlled (via [index]) or self-managed from [initialIndex], it
+/// renders [tabs] as buttons, underlining the active one, and lets the [builder]
+/// wrap each tab's content.
+class const DaxyTabBar({
+  /// The externally controlled active tab, if provided; otherwise the bar keeps
+  /// its own selection.
+  final int? index,
+  /// The starting tab when the bar manages its own selection.
+  final int initialIndex = 0,
+  super.key,
+  /// Invoked with the newly selected tab index.
+  required final ValueChanged<int> onChanged,
+  /// The tab labels.
+  required final List<String> tabs,
+  /// Wraps each tab's child widget before it is built.
+  final Widget Function(Widget tab) builder = _defaultBuilder,
+}) extends StatefulWidget {
   static Widget _defaultBuilder(Widget child) => child;
 
   @override
   State createState() => _DaxyTabBarState();
 }
 
-class _DaxyTabBarState extends State<DaxyTabBar> {
+class _DaxyTabBarState() extends State<DaxyTabBar> {
   late var _stateIndex = widget.initialIndex;
 
+  // Prefer the externally controlled index, falling back to internal state.
   int get _index => widget.index ?? _stateIndex;
 
   @override

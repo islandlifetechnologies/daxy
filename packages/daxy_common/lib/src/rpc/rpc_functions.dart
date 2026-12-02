@@ -2,14 +2,18 @@ import 'package:daxy_common/daxy_common.dart';
 import 'package:json_rpc_2/json_rpc_2.dart';
 import 'package:logging/logging.dart';
 
-/// Methods that get called via the RPC bridge.  Methods expect a response.
-class RpcMethod<X extends Jsonable, Y extends Jsonable> extends _RpcBase<X> {
-  RpcMethod._({
-    required super.name,
-    required super.onReceived,
-    required this.onReturn,
-  });
+/// A named RPC call that expects a response, with typed decode/encode steps.
+///
+/// Each static member describes one method on the proxy bridge (attach, proxy,
+/// execute, persist, evaluate, test) and how to turn the wire map into the
+/// typed [Jsonable] on both the receiving and returning side.
+class RpcMethod<X extends Jsonable, Y extends Jsonable>._({
+  required super.name,
+  required super.onReceived,
 
+  /// Decodes the raw response object back into the typed [Y] on the caller side.
+  required final Y Function(Object? obj) onReturn,
+}) extends _RpcBase<X> {
   /// Inform the Daxy server that a client is attaching.  When a client of a
   /// particular type attaches, any already attached client of the same time
   /// will be disconnected by the server.  The returned value confirms to the
@@ -73,8 +77,6 @@ class RpcMethod<X extends Jsonable, Y extends Jsonable> extends _RpcBase<X> {
 
   static final _logger = Logger('RpcMethod');
 
-  final Y Function(Object? obj) onReturn;
-
   /// Binds a listener for an incoming RPC method call.  This will convert the
   /// RPC [params] to the proper object, call the [execute] callback, and
   /// serialize the response to return back to the calling client.
@@ -105,11 +107,12 @@ class RpcMethod<X extends Jsonable, Y extends Jsonable> extends _RpcBase<X> {
   }
 }
 
-/// Notifications that get called via the RPC bridge.  Notifications do not ever
-/// receive a response.
-class RpcNotification<X extends Jsonable> extends _RpcBase<X> {
-  RpcNotification._({required super.name, required super.onReceived});
-
+/// A named RPC call that never expects a response (a fire-and-forget
+/// notification), with a typed decode step.
+class RpcNotification<X extends Jsonable>._({
+  required super.name,
+  required super.onReceived,
+}) extends _RpcBase<X> {
   /// Notifies the Daxy GUI that a proxied request has been intercepted.
   static final intercepted = RpcNotification._(
     name: 'intercepted',
@@ -140,6 +143,8 @@ class RpcNotification<X extends Jsonable> extends _RpcBase<X> {
         DaxyProxyEntry.fromJson(Map<String, dynamic>.from(map)),
   );
 
+  /// Notifies the Daxy GUI that an interceptor has created or modified transient
+  /// variables.
   static final onTransientVariablesChanged = RpcNotification._(
     name: 'onTransientVariablesChanged',
     onReceived: (map) =>
@@ -177,13 +182,18 @@ class RpcNotification<X extends Jsonable> extends _RpcBase<X> {
   }
 }
 
-class _RpcBase<X extends Jsonable> {
-  _RpcBase({required this.name, required this.onReceived});
+/// Shared construction data for a [RpcMethod] or [RpcNotification]: the wire
+/// name and how to decode an incoming params map into the typed object.
+class _RpcBase<X extends Jsonable>({
+  /// The name used to register/lookup the method or notification on the bridge.
+  required final String name,
 
-  final String name;
-  final X Function(Map<dynamic, dynamic> map) onReceived;
-}
+  /// Decodes the raw incoming params map into the typed [X].
+  required final X Function(Map<dynamic, dynamic> map) onReceived,
+});
 
+/// Truncates a value's string form for single-line log output: newlines become
+/// spaces and anything past 17 characters is elided with an ellipsis.
 String _shorten(dynamic input) {
   var result = input.toString().replaceAll('\n', ' ');
   if (result.length > 17) {

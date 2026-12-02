@@ -5,36 +5,27 @@ import 'package:daxy/src/core/repository/repository_locator.dart';
 import 'package:daxy/src/core/repository/session_repository.dart';
 import 'package:daxy/src/core/service/daxy_service.dart';
 import 'package:daxy/src/core/theme/daxy_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-class OverviewSubTab extends StatefulWidget {
-  const OverviewSubTab({required this.container, super.key});
-
-  final DaxyProxyEntryContainer container;
-
+/// The "Overview" sub-tab for a proxied entry: read-only request details plus a
+/// live report of which interceptors matched (and why the others didn't).
+class const OverviewSubTab({
+  /// The proxied entry being summarized.
+  required final DaxyProxyEntryContainer container,
+  super.key,
+}) extends StatefulWidget {
   @override
   State createState() => _OverviewSubTabState();
 }
 
-class _OverviewSubTabState extends State<OverviewSubTab>
+class _OverviewSubTabState() extends State<OverviewSubTab>
     with AutomaticKeepAliveClientMixin {
   late final InterceptorRepository _interceptorRepository;
   late final DaxyService _service;
   late final SessionRepository _sessionRepository;
 
   var _loadingInterceptorResults = false;
-
-  bool get loadingInterceptorResults => _loadingInterceptorResults;
-  set loadingInterceptorResults(bool loadingInterceptorResults) {
-    _loadingInterceptorResults = loadingInterceptorResults;
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  @override
-  bool get wantKeepAlive => true;
 
   @override
   void initState() {
@@ -45,8 +36,21 @@ class _OverviewSubTabState extends State<OverviewSubTab>
     _interceptorRepository = locator.interceptorRepository;
     _sessionRepository = locator.sessionRepository;
   }
+  bool get loadingInterceptorResults => _loadingInterceptorResults;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  set loadingInterceptorResults(bool loadingInterceptorResults) {
+    _loadingInterceptorResults = loadingInterceptorResults;
+    if (mounted) {
+      setState(() {});
+    }
+  }
 
   Widget _buildInterceptors(BuildContext context) {
+    // Ask the server to test every interceptor against this request/response and
+    // render the results: matched, not-matched (with reason), or intercepted.
     loadingInterceptorResults = true;
     final monospace = DaxyTheme.monospace;
     final titleStyle = Theme.of(context).textTheme.headlineMedium!;

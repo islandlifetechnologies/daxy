@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:daxy_common/daxy_common.dart';
+import 'package:daxy_http_proxy/daxy_http_proxy.dart' as http_proxy;
 import 'package:daxy_server/daxy_server.dart';
 import 'package:json_rpc_2/error_code.dart';
 import 'package:json_rpc_2/json_rpc_2.dart';
@@ -10,31 +12,61 @@ import 'package:template_expressions/template_expressions.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-class DaxyServer {
-  DaxyServer({
-    required InterceptorFactory intersceptorFactory,
-    Logger? logger,
-    required this._loggingService,
-    required PersistenceFactory persistenceFactory,
-    required VariableFactory variableFactory,
-  }) : _logger = logger ?? Logger('DaxyServer') {
+/// The central orchestrator of the daxy_server.
+///
+/// [DaxyServer] owns the interceptor, persistence, and variable repositories plus
+/// logging, and opens an [HttpServer] bound to a WebSocket (default port 5433)
+/// as well as an optional [http_proxy.ProxyServer] (default port 8888).
+/// As peers connect it registers `attach`, creating a [DaxyApplication] or
+/// [DaxyGui] based on the [AttachType]. It implements the full proxy flow in
+/// [_onRequest] and keeps the GUI in sync via notifications.
+class DaxyServer({
+  required InterceptorFactory intersceptorFactory,
+  Logger? logger,
+  /// Wires the logging output.
+  required final LoggingService _loggingService,
+  required PersistenceFactory persistenceFactory,
+  required VariableFactory variableFactory,
+}) {
+  this : _logger = logger ?? Logger('DaxyServer') {
+    // Build the repositories from their factories; the persistence repository is
+    // wired to [_onPersistenceChanged] so disk changes flow through the server.
     _interceptor = intersceptorFactory();
     _persistence = persistenceFactory(onChanged: _onPersistenceChanged);
     _variable = variableFactory();
   }
 
+  /// Repository of active interceptors and their template context.
   late final InterceptorRepository _interceptor;
-  final LoggingService _loggingService;
+
+  /// Server logger used throughout.
   final Logger _logger;
+
+  /// Repository that reads/writes interceptors and variables to disk.
   late final PersistenceRepository _persistence;
+
+  /// Repository of standard and transient variables.
   late final VariableRepository _variable;
 
+  /// The currently attached application peer, if any.
   DaxyApplication? _application;
+
+  /// The currently attached GUI peer, if any.
   DaxyGui? _gui;
+
+  /// The underlying HTTP/HTTPS proxy server, or null when not running.
+  http_proxy.ProxyServer? _proxyServer;
+
+  /// The underlying HTTP/WebSocket server, or null when not serving.
   HttpServer? _server;
 
+  /// The currently attached [DaxyGui], if any.
   DaxyGui? get gui => _gui;
 
+  /// The running [http_proxy.ProxyServer], if any.
+  http_proxy.ProxyServer? get proxyServer => _proxyServer;
+
+  /// Tears down all repositories, peers, and the underlying servers.
   void dispose() {
     _interceptor.dispose();
     _loggingService.dispose();
@@ -43,35 +75,76 @@ class DaxyServer {
 
     _application?.dispose();
     _gui?.dispose();
+    final proxy = _proxyServer;
+    _proxyServer = null;
+    if (proxy != null) {
+      unawaited(proxy.stop());
+    }
     _server?.close();
     _server = null;
   }
 
-  Future<HttpServer> serve({InternetAddress? address, int port = 5433}) async {
+  /// Starts serving on the given [address] and [port], and optionally starts the
+  /// HTTP/HTTPS proxy on [proxyPort] when non-null.
+  ///
+  /// Initializes the repositories, binds an [HttpServer] upgraded to a WebSocket,
+  /// and for each new peer registers the `attach` handler that creates the
+  /// appropriate [DaxyApplication] or [DaxyGui].
+  Future<HttpServer> serve({
+    InternetAddress? address,
+    http_proxy.CertificateAuthority? ca,
+    int port = 5433,
+    int? proxyPort = 8888,
+  }) async {
     await _interceptor.initialize();
     await _loggingService.initialize();
     await _persistence.initialize();
 
+    // Replace any existing server so serve() is idempotent.
     await _server?.close();
     _server = null;
+    await _proxyServer?.stop();
+    _proxyServer = null;
     final list = await NetworkInterface.list(type: InternetAddressType.IPv4);
 
+    // Default to the first local IPv4 address when none was supplied.
     address ??= list.first.addresses.first;
     final server = await HttpServer.bind('0.0.0.0', port);
     _logger.info('Listening on: ws://${address.address}:$port...');
 
+    if (proxyPort != null) {
+      final resolvedCa = ca ?? http_proxy.CertificateHelper.loadCa().$1;
+      final proxyServer = http_proxy.ProxyServer(
+        http_proxy.ProxyServerConfig(
+          address: InternetAddress.anyIPv4,
+          ca: resolvedCa,
+          interceptors: [_DaxyHttpProxyInterceptor(this)],
+          port: proxyPort,
+        ),
+      );
+      await proxyServer.start();
+      _proxyServer = proxyServer;
+      _logger.info(
+        'HTTP proxy listening on: http://${address.address}:${proxyServer.port}...',
+      );
+    }
+
+    // Upgrade incoming HTTP connections to WebSockets and hand each to a peer.
     final connectedChannels = server
         .transform(WebSocketTransformer())
         .map(IOWebSocketChannel.new);
     connectedChannels.listen((WebSocketChannel socket) async {
       final peer = Peer(socket.cast<String>());
 
+      // Set once an application or GUI is attached; invoked when that peer closes.
       void Function()? onDisconnect;
       RpcMethod.attach.listen(peer, (params) async {
         _logger.info(
           '${params.type.name.toUpperCase()} connected: ${params.name}',
         );
 
+        // Attaching a client of a type replaces (and disposes) any previously
+        // attached client of the same type.
         switch (params.type) {
           case AttachType.application:
             _application?.dispose();
@@ -95,9 +168,9 @@ class DaxyServer {
             _gui = null;
             late final DaxyGui gui;
             gui = DaxyGui(
+              interceptorRepository: _interceptor,
               peer: peer,
               persistenceRepository: _persistence,
-              interceptorRepository: _interceptor,
               variableRepository: _variable,
             );
             _gui = gui;
@@ -110,6 +183,8 @@ class DaxyServer {
 
             gui.initialize();
 
+            // Replay every persisted collection to the newly attached GUI so its
+            // state matches what is on disk.
             for (final collection in PersistCollection.values) {
               await _persistence.readAll(collection: collection);
             }
@@ -118,6 +193,7 @@ class DaxyServer {
         return params;
       });
 
+      // Wait for this peer's connection to close, then run its disconnect hook.
       await peer.listen();
       if (onDisconnect != null) {
         onDisconnect!();
@@ -128,6 +204,55 @@ class DaxyServer {
     return server;
   }
 
+  /// Sends response-phase GUI notifications and evaluates any transient
+  /// variables defined on [interceptor].
+  void _finalizeResponsePhase({
+    required ProxyInterceptor? interceptor,
+    required bool notifyIntercepted,
+    required DaxyProxyEntry originalRequest,
+    required DaxyProxyEntry response,
+  }) {
+    final gui = _gui;
+    if (gui != null) {
+      if (notifyIntercepted && interceptor != null) {
+        RpcNotification.intercepted.send(
+          gui.peer,
+          InterceptedParams(
+            interceptorId: interceptor.id,
+            requestId: originalRequest.id,
+          ),
+        );
+      }
+      RpcNotification.onResponse.send(
+        gui.peer,
+        response.copyWith(id: originalRequest.id),
+      );
+    }
+
+    // An interceptor may define transient variables; evaluate each against the
+    // final context and hand them off to [_onTransientVariablesChanged].
+    if (interceptor != null && interceptor.variables.isNotEmpty) {
+      final vars = <String, dynamic>{};
+
+      for (final entry in interceptor.variables.entries) {
+        final value = Template(entry.value).evaluate(
+          context: InterceptorContext(
+            request: originalRequest,
+            response: response,
+            templateContext: _interceptor.templateContext,
+            vars: _variable.variables,
+          ).asContext(),
+        );
+
+        vars[entry.key] = value;
+      }
+
+      _onTransientVariablesChanged(vars);
+    }
+  }
+
+  /// Handles a persistence change (from a disk watch) by reloading the affected
+  /// repository and forwarding a read-all notification to the attached GUI.
   void _onPersistenceChanged(
     PersistCollection collection,
     Map<String, dynamic> entries,
@@ -144,6 +269,7 @@ class DaxyServer {
         break;
     }
 
+    // Keep the GUI in sync with what was reloaded from disk.
     final gui = _gui;
     if (gui != null) {
       _logger.finest('Sending persistence notification to GUI: $collection');
@@ -162,91 +288,55 @@ class DaxyServer {
     }
   }
 
+  /// Implements the full proxy flow for a single forwarded request.
+  ///
+  /// Notifies the GUI of the request (and any matching interceptor), and if the
+  /// request interceptor did not short-circuit with a response, calls the
+  /// application via `onExecute` for the real response and runs the response
+  /// interceptor. Any interceptor may also create transient variables. Known
+  /// conditions surface as specific [RpcException]s; everything else is wrapped
+  /// as [SERVER_ERROR].
   Future<DaxyProxyEntry> _onRequest(ProxyParams params) async {
     try {
       final request = params.request;
 
-      var (req, res, inter) = await _interceptor.applyRequestInterceptor(
-        request: request,
-        variables: _variable.variables,
+      final (effectiveReq, shortCircuitRes, reqInter) =
+          await _processRequestPhase(request);
+
+      if (shortCircuitRes != null) {
+        return shortCircuitRes;
+      }
+
+      final peer = _application?.peer;
+      if (peer == null) {
+        throw RpcException(
+          RpcErrorCode.noApplicationConnected.index,
+          'No application connected to handle request: [${request.method}] ${request.uri}',
+        );
+      }
+
+      final appRes = await RpcMethod.onExecute.send(
+        peer,
+        params.copyWith(request: effectiveReq),
       );
 
-      final gui = _gui;
-      if (gui != null) {
-        RpcNotification.onRequest.send(gui.peer, req ?? request);
-        if (inter != null) {
-          RpcNotification.intercepted.send(
-            gui.peer,
-            InterceptedParams(interceptorId: inter.id, requestId: request.id),
-          );
-        }
-      }
-
-      if (res == null) {
-        final peer = _application?.peer;
-        if (peer == null) {
-          throw RpcException(
-            RpcErrorCode.noApplicationConnected.index,
-            'No application connected to handle request: [${request.method}] ${request.uri}',
-          );
-        }
-
-        res = await RpcMethod.onExecute.send(
-          peer,
-          params.copyWith(request: req ?? request),
-        );
-
-        (_, res, inter) = await _interceptor.applyResponseInterceptor(
-          request: req ?? request,
-          response: res,
-          variables: _variable.variables,
-        );
-      }
-
-      if (res == null) {
-        throw RpcException(
-          RpcErrorCode.noResponseFromApplication.index,
-          'No response received from application for request: [${request.method}] ${request.uri}',
-        );
-      }
-
-      if (gui != null) {
-        if (inter != null) {
-          RpcNotification.intercepted.send(
-            gui.peer,
-            InterceptedParams(interceptorId: inter.id, requestId: request.id),
-          );
-        }
-        RpcNotification.onResponse.send(gui.peer, res.copyWith(id: request.id));
-      }
-
-      if (inter != null && inter.variables.isNotEmpty) {
-        final vars = <String, dynamic>{};
-
-        for (final entry in inter.variables.entries) {
-          final value = Template(entry.value).evaluate(
-            context: InterceptorContext(
-              request: request,
-              response: res,
-              templateContext: _interceptor.templateContext,
-              vars: _variable.variables,
-            ).asContext(),
-          );
-
-          vars[entry.key] = value;
-        }
-
-        _onTransientVariablesChanged(vars);
-      }
+      final (res, _) = await _processResponsePhase(
+        effectiveRequest: effectiveReq,
+        originalRequest: request,
+        requestInterceptor: reqInter,
+        response: appRes,
+      );
 
       return res;
     } on RpcException catch (_) {
+      // Preserve specific RPC error codes instead of re-wrapping them.
       rethrow;
     } catch (e, stack) {
       throw RpcException(SERVER_ERROR, '$e\n$stack');
     }
   }
 
+  /// Records transient variables created by an interceptor and notifies the GUI.
   void _onTransientVariablesChanged(Map<String, dynamic> vars) {
     _variable.updateTransient(vars);
     final gui = _gui;
@@ -258,4 +348,288 @@ class DaxyServer {
       );
     }
   }
+
+  /// Runs the request-phase interceptor logic and GUI notifications for [request].
+  ///
+  /// If a request interceptor short-circuits with a response, this also runs
+  /// [_finalizeResponsePhase] (sending `onResponse` to the GUI and evaluating
+  /// transient variables) before returning the short-circuit response.
+  Future<(DaxyProxyEntry, DaxyProxyEntry?, ProxyInterceptor?)>
+  _processRequestPhase(DaxyProxyEntry request) async {
+    final (req, res, inter) = await _interceptor.applyRequestInterceptor(
+      request: request,
+      variables: _variable.variables,
+    );
+
+    final effectiveReq = req ?? request;
+    final gui = _gui;
+    if (gui != null) {
+      // Tell the GUI about the (possibly rewritten) request and, if an
+      // interceptor matched, that the request was intercepted.
+      RpcNotification.onRequest.send(gui.peer, effectiveReq);
+      if (inter != null) {
+        RpcNotification.intercepted.send(
+          gui.peer,
+          InterceptedParams(interceptorId: inter.id, requestId: request.id),
+        );
+      }
+    }
+
+    if (res != null) {
+      _finalizeResponsePhase(
+        interceptor: inter,
+        notifyIntercepted: false,
+        originalRequest: request,
+        response: res,
+      );
+    }
+
+    return (effectiveReq, res, inter);
+  }
+
+  /// Runs the response-phase interceptor logic, GUI notifications, and transient
+  /// variable evaluation for [response].
+  Future<(DaxyProxyEntry, ProxyInterceptor?)> _processResponsePhase({
+    required DaxyProxyEntry effectiveRequest,
+    required DaxyProxyEntry originalRequest,
+    required ProxyInterceptor? requestInterceptor,
+    required DaxyProxyEntry response,
+  }) async {
+    final (_, interceptedRes, resInter) =
+        await _interceptor.applyResponseInterceptor(
+          request: effectiveRequest,
+          response: response,
+          variables: _variable.variables,
+        );
+
+    final finalRes = interceptedRes ?? response;
+    final activeInter = resInter ?? requestInterceptor;
+
+    _finalizeResponsePhase(
+      interceptor: activeInter,
+      notifyIntercepted: resInter != null,
+      originalRequest: originalRequest,
+      response: finalRes,
+    );
+
+    return (finalRes, resInter);
+  }
 }
+
+class _DaxyHttpProxyInterceptor(
+  final DaxyServer _server,
+) extends http_proxy.ProxyInterceptor {
+  final _requestStates =
+      Expando<
+        ({
+          DaxyProxyEntry originalRequest,
+          DaxyProxyEntry effectiveRequest,
+          ProxyInterceptor? requestInterceptor,
+        })
+      >();
+
+  @override
+  Future<http_proxy.ProxyRequest> onRequest(
+    http_proxy.ProxyRequest request,
+  ) async {
+    final daxyRequest = _toDaxyRequest(request);
+    final (effectiveReq, shortCircuitRes, reqInter) =
+        await _server._processRequestPhase(daxyRequest);
+
+    if (shortCircuitRes != null) {
+      return http_proxy.ProxyRequest(
+        body: request.body,
+        headers: request.headers,
+        method: request.method,
+        response: _toProxyResponse(shortCircuitRes),
+        url: request.url,
+      );
+    }
+
+    final proxyReq = reqInter != null
+        ? _toProxyRequest(request, effectiveReq)
+        : http_proxy.ProxyRequest(
+            body: request.body,
+            headers: request.headers,
+            method: request.method,
+            url: request.url,
+          );
+
+    _requestStates[proxyReq] = (
+      originalRequest: daxyRequest,
+      effectiveRequest: effectiveReq,
+      requestInterceptor: reqInter,
+    );
+
+    return proxyReq;
+  }
+
+  @override
+  Future<http_proxy.ProxyResponse> onResponse(
+    http_proxy.ProxyRequest request,
+    http_proxy.ProxyResponse response,
+  ) async {
+    final state = _requestStates[request];
+    final originalRequest = state?.originalRequest ?? _toDaxyRequest(request);
+    final effectiveRequest = state?.effectiveRequest ?? originalRequest;
+    final requestInterceptor = state?.requestInterceptor;
+
+    final daxyResponse = _toDaxyResponse(effectiveRequest, response);
+    final (finalRes, resInter) = await _server._processResponsePhase(
+      effectiveRequest: effectiveRequest,
+      originalRequest: originalRequest,
+      requestInterceptor: requestInterceptor,
+      response: daxyResponse,
+    );
+
+    if (resInter != null) {
+      return _toProxyResponse(finalRes, fallbackStatus: response.statusCode);
+    }
+
+    return response;
+  }
+
+  String _decodeBody(List<int> bytes, String? contentType) {
+    if (bytes.isEmpty) {
+      return '';
+    }
+    try {
+      final decoded = utf8.decode(bytes);
+      if (contentType?.toLowerCase().startsWith('application/json') == true) {
+        try {
+          return const JsonEncoder.withIndent('  ').convert(
+            json.decode(decoded),
+          );
+        } catch (_) {
+          return decoded;
+        }
+      }
+      return decoded;
+    } catch (_) {
+      return base64.encode(bytes);
+    }
+  }
+
+  List<int> _encodeBody(dynamic body) {
+    if (body == null) {
+      return <int>[];
+    }
+    if (body is List<int>) {
+      return body;
+    }
+    if (body is Map || body is List) {
+      return utf8.encode(json.encode(body));
+    }
+    final str = body.toString();
+    if (str.isEmpty) {
+      return <int>[];
+    }
+    return utf8.encode(str);
+  }
+
+  Map<String, String> _headersToMap(HttpHeaders headers) {
+    final map = <String, String>{};
+    headers.forEach((name, values) {
+      map[name.toLowerCase()] = values.join(', ');
+    });
+    return map;
+  }
+
+  DaxyProxyEntry _toDaxyRequest(http_proxy.ProxyRequest request) {
+    final headers = _headersToMap(request.headers);
+    final rawBody = request.body;
+    final String? body;
+    if (rawBody == null || rawBody.isEmpty) {
+      body = null;
+    } else {
+      body = _decodeBody(rawBody, headers['content-type']);
+    }
+
+    return DaxyProxyEntry(
+      context: {
+        'headers': headers,
+        'body': body,
+      },
+      method: request.method,
+      plugin: 'http',
+      uri: request.url,
+    );
+  }
+
+  DaxyProxyEntry _toDaxyResponse(
+    DaxyProxyEntry request,
+    http_proxy.ProxyResponse response,
+  ) {
+    final headers = _headersToMap(response.headers);
+    final body = _decodeBody(response.body, headers['content-type']);
+
+    return DaxyProxyEntry(
+      context: {
+        'body': body,
+        'headers': headers,
+        'status': response.statusCode,
+      },
+      id: request.id,
+      method: request.method,
+      plugin: 'http',
+      uri: request.uri,
+    );
+  }
+
+  http_proxy.ProxyRequest _toProxyRequest(
+    http_proxy.ProxyRequest original,
+    DaxyProxyEntry entry,
+  ) {
+    final rawHeaders = entry.context['headers'];
+    final headers = rawHeaders is Map
+        ? http_proxy.ProxyHttpHeaders.fromMap(rawHeaders)
+        : original.headers;
+    final bodyBytes = _encodeBody(entry.context['body']);
+    if (rawHeaders is Map) {
+      headers.removeAll('content-length');
+      if (bodyBytes.isNotEmpty) {
+        headers.contentLength = bodyBytes.length;
+      }
+    }
+
+    return http_proxy.ProxyRequest(
+      body: bodyBytes,
+      headers: headers,
+      method: entry.method,
+      url: entry.uri,
+    );
+  }
+
+  http_proxy.ProxyResponse _toProxyResponse(
+    DaxyProxyEntry entry, {
+    int fallbackStatus = 200,
+  }) {
+    final rawHeaders = entry.context['headers'];
+    final headers = rawHeaders is Map
+        ? http_proxy.ProxyHttpHeaders.fromMap(rawHeaders)
+        : http_proxy.ProxyHttpHeaders();
+    final bodyBytes = _encodeBody(entry.context['body']);
+
+    // Interceptor bodies are plain (uncompressed) bytes, so strip any upstream
+    // content-encoding / transfer-encoding headers and set an accurate length.
+    headers.removeAll('content-encoding');
+    headers.removeAll('transfer-encoding');
+    headers.removeAll('content-length');
+    headers.contentLength = bodyBytes.length;
+
+    final rawStatus = entry.context['status'];
+    final statusCode = switch (rawStatus) {
+      int() => rawStatus,
+      num() => rawStatus.toInt(),
+      String() => int.tryParse(rawStatus) ?? fallbackStatus,
+      _ => fallbackStatus,
+    };
+
+    return http_proxy.ProxyResponse(
+      body: bodyBytes,
+      headers: headers,
+      statusCode: statusCode,
+    );
+  }
+}
+

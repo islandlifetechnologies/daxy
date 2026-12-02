@@ -6,24 +6,33 @@ import 'package:daxy/src/core/repository/session_repository.dart';
 import 'package:daxy/src/core/repository/variable_repository.dart';
 import 'package:daxy/src/core/service/daxy_service.dart';
 import 'package:daxy/src/core/theme/daxy_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-class Daxy extends StatefulWidget {
-  const Daxy({super.key});
-
+/// The root widget of the Daxy GUI.
+///
+/// It constructs the dependency-injection [RepositoryLocator] and the
+/// [DaxyService] (which owns the connection to the Daxy server) and exposes both
+/// to the widget tree via [MultiProvider] so descendants can access them.
+class const Daxy({super.key}) extends StatefulWidget {
   @override
   State createState() => DaxyState();
 }
 
-class DaxyState extends State<Daxy> {
+/// Holds the application-level services and builds the root [MaterialApp.router].
+class DaxyState() extends State<Daxy> {
+  /// Central holder of the container/interceptor/session/variable repositories.
   late final RepositoryLocator _locator;
+
+  /// The service that maintains the WebSocket connection to the Daxy server.
   late final DaxyService _service;
 
   @override
   void initState() {
     super.initState();
 
+    // Build the DI graph.  Each factory receives the locator itself, allowing
+    // repositories to look up siblings during construction.
     _locator = RepositoryLocator(
       containerFactory: (locator) => ContainerRepository(),
       interceptorFactory: (locator) => InterceptorRepository(),
@@ -31,11 +40,13 @@ class DaxyState extends State<Daxy> {
       variableFactory: (locator) => VariableRepository(),
     );
 
+    // Connect the GUI to the headless Daxy server over a local WebSocket.
     _service = DaxyService(
       locator: _locator,
       uri: Uri.parse('ws://localhost:5433'),
     );
 
+    // Kick off the (re)connection loop; it runs for the life of the widget.
     _service.initialize();
   }
 
@@ -49,12 +60,14 @@ class DaxyState extends State<Daxy> {
       ],
       child: MaterialApp.router(
         debugShowCheckedModeBanner: false,
+        routerConfig: Routes.routerConfig(),
+        // Use clamping physics so the list scrolls to a hard stop instead of
+        // bouncing like on a touch device.
         scrollBehavior: const MaterialScrollBehavior().copyWith(
           physics: const ClampingScrollPhysics(),
         ),
-        routerConfig: Routes.routerConfig(),
-        title: 'Daxy',
         theme: DaxyTheme.theme,
+        title: 'Daxy',
       ),
     );
   }

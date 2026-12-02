@@ -16,6 +16,7 @@ output/
 *.g.dart
 *.freezed.dart
 *.bak
+pubspec_overrides.yaml
 
 # IntelliJ related
 *.iml

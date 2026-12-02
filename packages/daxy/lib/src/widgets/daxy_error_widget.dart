@@ -1,11 +1,15 @@
 import 'package:daxy/src/core/theme/daxy_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
-class DaxyErrorWidget extends StatelessWidget {
-  const DaxyErrorWidget({required this.error, super.key});
-
-  final String error;
-
+/// A red banner that displays a validation [error] message.
+///
+/// Renders nothing while [error] is empty, then collapses into a scrollable,
+/// icon-led error box when a message is present.
+class const DaxyErrorWidget({
+  /// The error message to display; empty means no error is shown.
+  required final String error,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return error.isEmpty

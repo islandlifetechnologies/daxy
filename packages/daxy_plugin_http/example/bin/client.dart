@@ -4,7 +4,14 @@ import 'package:daxy_client/daxy_client.dart';
 import 'package:daxy_plugin_http/daxy_plugin_http.dart' as plugin;
 import 'package:logging/logging.dart';
 
+/// A small runnable example that drives real HTTP traffic through a
+/// [plugin.ProxiedClient].
+///
+/// It connects a [DaxyClient] to the Daxy server, wraps it in a
+/// [plugin.ProxiedClient], and repeatedly calls a handful of public APIs so
+/// that Daxy interceptors can observe (or rewrite) each request and response.
 void main() async {
+  // Route every log record to stdout, including errors and stack traces.
   Logger.root.level = Level.ALL;
   Logger.root.onRecord.listen((record) {
     print(
@@ -22,11 +29,15 @@ void main() async {
   });
   final logger = Logger('main');
 
+  // Connect a client to the Daxy server.  `connect` runs in the background and
+  // keeps reconnecting on its own, so it is intentionally not awaited.
   final client = DaxyClient(uri: Uri.parse('ws://localhost:5433'));
   client.connect();
 
+  // Wrap the client so ordinary `package:http` calls are sent through Daxy.
   final http = plugin.ProxiedClient(client: client);
 
+  // A rotating set of public APIs to exercise the proxy against.
   final uris = [
     'https://jsonplaceholder.typicode.com/todos/',
     'https://jsonplaceholder.typicode.com/comments/',
@@ -40,6 +51,8 @@ void main() async {
     'https://freepublicapis.com/api/apis?sort=best&limit=20',
   ];
 
+  // Loop forever, calling each endpoint in turn and pausing between requests
+  // so the traffic is easy to watch in the Daxy GUI.
   while (true) {
     for (final uri in uris) {
       logger.info('Calling: $uri');

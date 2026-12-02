@@ -11,20 +11,28 @@ import 'package:daxy/src/screens/home/tab/proxy_container/proxy_container_tab.da
 import 'package:daxy/src/screens/home/tab/variables/variables_tab.dart';
 import 'package:daxy/src/widgets/daxy_tab_bar.dart';
 import 'package:daxy/src/widgets/not_connected_bar.dart';
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.tabIndex = 0});
+/// The top-level screen of the Daxy GUI.
+///
+/// Hosts the main [DaxyTabBar] switching between the three primary areas of the
+/// application (proxied request/response containers, interceptors, and
+/// variables) and the body that renders the active tab below it.  The screen
+/// listens to the session and service repositories so that connection state and
+/// the list of available tabs stay in sync with the server.
+class const HomeScreen({
+  super.key,
 
-  final int tabIndex;
-
+  /// The index of the tab to show initially, see [Tabs].
+  final int tabIndex = 0,
+}) extends StatefulWidget {
   @override
   State createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen>
+class _HomeScreenState() extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   late final ContainerRepository _containerRepository;
   late final InterceptorRepository _interceptorRepository;
@@ -36,6 +44,9 @@ class _HomeScreenState extends State<HomeScreen>
   void initState() {
     super.initState();
 
+    // The repositories and the RPC service are all resolved once through the
+    // RepositoryLocator (or directly from the widget tree for the service) so
+    // the screen can listen to their streams without owning their lifecycles.
     final locator = context.read<RepositoryLocator>();
     _service = context.read<DaxyService>();
 
@@ -56,6 +67,9 @@ class _HomeScreenState extends State<HomeScreen>
         builder: (context, asyncSnapshot) {
           final tabIndex = _sessionRepository.selectedTabIndex;
 
+          // When the server connection is dropped the tabs are kept visible but
+          // made non-interactive: the child is dimmed with a translucent overlay
+          // and ignores pointer events so nothing can be edited while offline.
           Widget wrapChild(Widget child) => _service.isConnected
               ? child
               : IgnorePointer(
@@ -93,6 +107,10 @@ class _HomeScreenState extends State<HomeScreen>
                         },
                       ),
                     ),
+                    // The trailing action buttons change depending on the active
+                    // tab: the proxy tab clears its session list, the interceptors
+                    // tab can add a new interceptor and clear the whole list, and
+                    // the variables tab has none.
                     Row(
                       children: [
                         ...switch (Tabs.values[tabIndex]) {
@@ -133,6 +151,9 @@ class _HomeScreenState extends State<HomeScreen>
                   ],
                 ),
               ),
+              // The active tab body is chosen from a fixed list that mirrors the
+              // tab bar order, so the index used here must stay in sync with the
+              // [Tabs.values] switch above.
               Expanded(
                 child: wrapChild(
                   const [

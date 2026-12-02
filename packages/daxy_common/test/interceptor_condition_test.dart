@@ -1,3 +1,9 @@
+// Placeholder tests for [InterceptorCondition].  The bodies below are currently
+// commented out because they reference an older condition API (a `matches`
+// method plus `contextMetadata`/`ContextMetadata` on [DaxyProxyEntry]) that no
+// longer exists; the suite is retained as a reference for the intended coverage
+// (matching on uri, method, body value, and transient vars) and is re-enabled
+// once conditions are evaluated through the interceptor context instead.
 // import 'dart:convert';
 
 // import 'package:daxy_common/daxy_common.dart';

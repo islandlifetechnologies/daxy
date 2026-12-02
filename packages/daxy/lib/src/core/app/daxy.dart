@@ -1,5 +1,6 @@
 import 'package:daxy/src/core/navigation/routes.dart';
 import 'package:daxy/src/core/repository/container_repository.dart';
+import 'package:daxy/src/core/repository/ignore_repository.dart';
 import 'package:daxy/src/core/repository/interceptor_repository.dart';
 import 'package:daxy/src/core/repository/repository_locator.dart';
 import 'package:daxy/src/core/repository/session_repository.dart';
@@ -36,7 +37,9 @@ class DaxyState() extends State<Daxy> {
     // Build the DI graph.  Each factory receives the locator itself, allowing
     // repositories to look up siblings during construction.
     _locator = RepositoryLocator(
-      containerFactory: (locator) => ContainerRepository(),
+      containerFactory: (locator) =>
+          ContainerRepository(ignoreRepository: locator.ignoreRepository),
+      ignoreFactory: (locator) => IgnoreRepository(),
       interceptorFactory: (locator) => InterceptorRepository(),
       sessionFactory: (locator) => SessionRepository(),
       variableFactory: (locator) => VariableRepository(),

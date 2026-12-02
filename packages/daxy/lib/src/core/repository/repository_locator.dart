@@ -1,4 +1,5 @@
 import 'package:daxy/src/core/repository/container_repository.dart';
+import 'package:daxy/src/core/repository/ignore_repository.dart';
 import 'package:daxy/src/core/repository/interceptor_repository.dart';
 import 'package:daxy/src/core/repository/session_repository.dart';
 import 'package:daxy/src/core/repository/variable_repository.dart';
@@ -7,6 +8,9 @@ import 'package:daxy/src/core/repository/variable_repository.dart';
 /// the repository can look up its siblings.
 typedef ContainerFactory =
     ContainerRepository Function(RepositoryLocator locator);
+
+/// Constructs an [IgnoreRepository], handed the [RepositoryLocator].
+typedef IgnoreFactory = IgnoreRepository Function(RepositoryLocator locator);
 
 /// Constructs an [InterceptorRepository], handed the [RepositoryLocator].
 typedef InterceptorFactory =
@@ -26,6 +30,7 @@ typedef VariableFactory =
 /// hold a single locator instance and reach the repositories through it.
 class RepositoryLocator({
   required ContainerFactory containerFactory,
+  required IgnoreFactory ignoreFactory,
   required InterceptorFactory interceptorFactory,
   required SessionFactory sessionFactory,
   required VariableFactory variableFactory,
@@ -33,6 +38,7 @@ class RepositoryLocator({
   this {
     // Each factory is invoked immediately with the locator, so the repositories
     // are fully wired by the time the locator is returned.
+    ignoreRepository = ignoreFactory(this);
     containerRepository = containerFactory(this);
     interceptorRepository = interceptorFactory(this);
     sessionRepository = sessionFactory(this);
@@ -41,6 +47,9 @@ class RepositoryLocator({
 
   /// Holds the live proxied request/response conversations.
   late final ContainerRepository containerRepository;
+
+  /// Holds the GUI's editable copy of the persisted URI ignore patterns.
+  late final IgnoreRepository ignoreRepository;
 
   /// Holds the GUI's editable copy of the persisted interceptors.
   late final InterceptorRepository interceptorRepository;

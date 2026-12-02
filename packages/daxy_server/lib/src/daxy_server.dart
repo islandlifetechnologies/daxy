@@ -261,6 +261,10 @@ class DaxyServer({
       'Notification received to reload persistence for: $collection',
     );
     switch (collection) {
+      case PersistCollection.ignore:
+        // Ignore patterns only control GUI display; the server still processes
+        // every request normally.
+        break;
       case PersistCollection.interceptor:
         _interceptor.reload(entries);
         break;

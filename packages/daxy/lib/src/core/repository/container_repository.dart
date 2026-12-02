@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 import 'package:daxy/src/core/model/daxy_proxy_entry_container.dart';
 import 'package:daxy/src/core/model/stream_notifier.dart';
+import 'package:daxy/src/core/repository/ignore_repository.dart';
 import 'package:daxy_common/daxy_common.dart';
 
 /// The GUI-side store of live proxied conversations.
@@ -8,15 +9,22 @@ import 'package:daxy_common/daxy_common.dart';
 /// The server pushes requests and responses to this repository (via the
 /// [DaxyService] notification routing), and the request-list widget observes it
 /// through [toStream].
-class ContainerRepository() extends StreamNotifier<void> {
+class ContainerRepository({
+  final IgnoreRepository? _ignoreRepository,
+}) extends StreamNotifier<void> {
   final _containers = <DaxyProxyEntryContainer>[];
 
   /// An unmodifiable view of the current conversations, ordered as received.
   List<DaxyProxyEntryContainer> get containers =>
       List.unmodifiable(_containers);
 
-  /// Records a newly received request, creating a container for it.
+  /// Records a newly received request, creating a container for it unless its
+  /// URI matches an active ignore pattern.
   void attachRequest(DaxyProxyEntry request) {
+    if (_ignoreRepository?.matches(request.uri.toString()) == true) {
+      return;
+    }
+
     _containers.add(DaxyProxyEntryContainer(request: request));
     notifyListeners(null);
   }
@@ -56,5 +64,29 @@ class ContainerRepository() extends StreamNotifier<void> {
     if (_containers.length != count) {
       notifyListeners(null);
     }
+  }
+
+  /// Removes every displayed container whose URI matches [_ignoreRepository],
+  /// returning the removed container IDs.
+  List<String> removeIgnored() {
+    final ignoreRepo = _ignoreRepository;
+    if (ignoreRepo == null) {
+      return const [];
+    }
+
+    final removedIds = <String>[];
+    _containers.removeWhere((c) {
+      final matched = ignoreRepo.matches(c.uri.toString());
+      if (matched) {
+        removedIds.add(c.id);
+      }
+      return matched;
+    });
+
+    if (removedIds.isNotEmpty) {
+      notifyListeners(null);
+    }
+
+    return removedIds;
   }
 }

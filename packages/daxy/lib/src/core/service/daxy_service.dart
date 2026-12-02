@@ -173,6 +173,17 @@ class DaxyService({
         // repository.  Standard variables are nested under a 'variables' key.
         RpcNotification.onPersistenceChanged.listen(peer, (params) async {
           switch (params.collection) {
+            case PersistCollection.ignore:
+              final raw = params.value['ignores'];
+              final patterns = raw is Map
+                  ? List<String>.from(raw['patterns'] ?? const [])
+                  : const <String>[];
+              locator.ignoreRepository.reload(patterns);
+              final removedIds = locator.containerRepository.removeIgnored();
+              if (removedIds.contains(locator.sessionRepository.selectedRequestId)) {
+                locator.sessionRepository.selectedRequestId = null;
+              }
+              break;
             case PersistCollection.interceptor:
               locator.interceptorRepository.reload(
                 Map<String, dynamic>.from(params.value),
@@ -256,6 +267,23 @@ class DaxyService({
     }
 
     return response;
+  }
+
+  /// Tells the server to persist (write) the given ignore [patterns].  A no-op
+  /// when the GUI is not connected.
+  Future<void> updateIgnores(List<String> patterns) async {
+    final peer = _peer;
+    if (peer != null) {
+      await RpcMethod.persist.send(
+        peer,
+        PersistenceParams(
+          collection: PersistCollection.ignore,
+          key: 'ignores',
+          mode: PersistMode.write,
+          value: {'patterns': patterns},
+        ),
+      );
+    }
   }
 
   /// Tells the server to persist (write) the given [interceptor].  A no-op when

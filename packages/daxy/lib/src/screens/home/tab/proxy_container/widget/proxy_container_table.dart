@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:daxy/src/core/model/tabs.dart';
 import 'package:daxy/src/core/repository/container_repository.dart';
+import 'package:daxy/src/core/repository/ignore_repository.dart';
 import 'package:daxy/src/core/repository/repository_locator.dart';
 import 'package:daxy/src/core/repository/session_repository.dart';
+import 'package:daxy/src/core/service/daxy_service.dart';
 import 'package:daxy/src/core/theme/daxy_theme.dart';
 import 'package:daxy_common/daxy_common.dart';
 import 'package:flexible_table/flexible_table.dart';
@@ -24,7 +26,9 @@ class const ProxyContainerTable({super.key}) extends StatefulWidget {
 class _ProxyContainerTableState() extends State<ProxyContainerTable> {
   late final ContainerRepository _containerRepository;
   final _controller = FlexTableController();
+  late final IgnoreRepository _ignoreRepository;
   final _scrollController = ScrollController();
+  late final DaxyService _service;
   late final SessionRepository _sessionRepository;
   late final _sortController = FlexSortController(controller: _controller);
   final List<StreamSubscription> _subscriptions = [];
@@ -33,10 +37,11 @@ class _ProxyContainerTableState() extends State<ProxyContainerTable> {
   void initState() {
     super.initState();
 
+    _service = context.read<DaxyService>();
     final locator = context.read<RepositoryLocator>();
 
     _containerRepository = locator.containerRepository;
-
+    _ignoreRepository = locator.ignoreRepository;
     _sessionRepository = locator.sessionRepository;
 
     _subscriptions.add(
@@ -186,6 +191,7 @@ class _ProxyContainerTableState() extends State<ProxyContainerTable> {
                   children: [
                     IconButton(
                       icon: const Icon(Icons.add, color: DaxyTheme.accentCyan),
+                      iconSize: 18.0,
                       onPressed: () {
                         _sessionRepository.workingInterceptor =
                             ProxyInterceptor(
@@ -213,12 +219,37 @@ class _ProxyContainerTableState() extends State<ProxyContainerTable> {
                             Tabs.interceptors.index;
                       },
                       tooltip: 'Create Interceptor',
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    IconButton(
+                      icon: const Icon(
+                        Icons.visibility_off,
+                        color: DaxyTheme.textSecondary,
+                      ),
+                      iconSize: 18.0,
+                      onPressed: () {
+                        final uri = container.uri.toString();
+                        if (_ignoreRepository.addPattern(uri)) {
+                          _service.updateIgnores(_ignoreRepository.patterns);
+                        }
+                        final removedIds = _containerRepository
+                            .removeIgnored();
+                        if (removedIds.contains(
+                          _sessionRepository.selectedRequestId,
+                        )) {
+                          _sessionRepository.selectedRequestId = null;
+                          setState(() {});
+                        }
+                      },
+                      tooltip: 'Ignore',
+                      visualDensity: VisualDensity.compact,
                     ),
                     IconButton(
                       icon: const Icon(
                         Icons.delete,
                         color: DaxyTheme.dangerLight,
                       ),
+                      iconSize: 18.0,
                       onPressed: () {
                         _containerRepository.remove(container.id);
                         if (container.id ==
@@ -228,6 +259,7 @@ class _ProxyContainerTableState() extends State<ProxyContainerTable> {
                         }
                       },
                       tooltip: 'Delete',
+                      visualDensity: VisualDensity.compact,
                     ),
                   ],
                 ),

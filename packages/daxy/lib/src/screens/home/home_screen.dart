@@ -1,6 +1,7 @@
 import 'package:async/async.dart';
 import 'package:daxy/src/core/model/tabs.dart';
 import 'package:daxy/src/core/repository/container_repository.dart';
+import 'package:daxy/src/core/repository/ignore_repository.dart';
 import 'package:daxy/src/core/repository/interceptor_repository.dart';
 import 'package:daxy/src/core/repository/repository_locator.dart';
 import 'package:daxy/src/core/repository/session_repository.dart';
@@ -8,6 +9,7 @@ import 'package:daxy/src/core/repository/variable_repository.dart';
 import 'package:daxy/src/core/service/daxy_service.dart';
 import 'package:daxy/src/screens/home/tab/interceptors/interceptor_tab.dart';
 import 'package:daxy/src/screens/home/tab/proxy_container/proxy_container_tab.dart';
+import 'package:daxy/src/screens/home/tab/proxy_container/widget/ignore_list_dialog.dart';
 import 'package:daxy/src/screens/home/tab/variables/variables_tab.dart';
 import 'package:daxy/src/widgets/daxy_tab_bar.dart';
 import 'package:daxy/src/widgets/not_connected_bar.dart';
@@ -35,6 +37,7 @@ class const HomeScreen({
 class _HomeScreenState() extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   late final ContainerRepository _containerRepository;
+  late final IgnoreRepository _ignoreRepository;
   late final InterceptorRepository _interceptorRepository;
   late final DaxyService _service;
   late final SessionRepository _sessionRepository;
@@ -51,6 +54,7 @@ class _HomeScreenState() extends State<HomeScreen>
     _service = context.read<DaxyService>();
 
     _containerRepository = locator.containerRepository;
+    _ignoreRepository = locator.ignoreRepository;
     _interceptorRepository = locator.interceptorRepository;
     _sessionRepository = locator.sessionRepository;
     _variableRepository = locator.variableRepository;
@@ -115,11 +119,18 @@ class _HomeScreenState() extends State<HomeScreen>
                       children: [
                         ...switch (Tabs.values[tabIndex]) {
                           Tabs.proxy => [
-                            const Opacity(
-                              opacity: 0.0,
-                              child: IconButton(
-                                icon: Icon(Icons.clear),
-                                onPressed: null,
+                            StreamBuilder(
+                              stream: _ignoreRepository.toStream(),
+                              builder: (context, _) => IconButton(
+                                icon: const Icon(Icons.visibility_off),
+                                onPressed: () {
+                                  showDialog(
+                                    builder: (_) => const IgnoreListDialog(),
+                                    context: context,
+                                  );
+                                },
+                                tooltip:
+                                    'Ignore List (${_ignoreRepository.patterns.length})',
                               ),
                             ),
                             IconButton(
@@ -128,6 +139,7 @@ class _HomeScreenState() extends State<HomeScreen>
                                 _containerRepository.clear();
                                 setState(() {});
                               },
+                              tooltip: 'Clear Requests',
                             ),
                           ],
                           Tabs.interceptors => [

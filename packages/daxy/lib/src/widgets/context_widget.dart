@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:daxy/src/core/navigation/routes.dart';
 import 'package:flutter_monaco/flutter_monaco.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,12 +26,14 @@ class const ContextWidget({
 }
 
 class _ContextWidgetState() extends State<ContextWidget> {
+  MonacoController? _controller;
   var _ready = false;
 
   Widget _buildMonaco(BuildContext context) => MonacoEditor(
     loadingBuilder: (_) =>
         SizedBox.expand(child: ColoredBox(color: Color(0xff1e1e1e))),
     onReady: (controller) {
+      _controller = controller;
       widget.onReady(controller);
       // Defer the ready flag a beat so the editor has time to render.
       Timer(const Duration(milliseconds: 250), () {
@@ -48,12 +51,18 @@ class _ContextWidgetState() extends State<ContextWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final controller = _controller;
     return Stack(
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8.0),
           child: _buildMonaco(context),
         ),
+        if (controller != null)
+          MonacoFocusGuard(
+            controller: controller,
+            modalRouteObserver: Routes.routeObserver,
+          ),
         if (!_ready)
           Positioned.fill(
             child: ColoredBox(

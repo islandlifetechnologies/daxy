@@ -36,6 +36,9 @@ class DaxyServer({
     _variable = variableFactory();
   }
 
+  /// All currently attached headless client peers.
+  final List<DaxyHeadless> _headlessClients = [];
+
   /// Repository of active interceptors and their template context.
   late final InterceptorRepository _interceptor;
 
@@ -63,6 +66,9 @@ class DaxyServer({
   /// The currently attached [DaxyGui], if any.
   DaxyGui? get gui => _gui;
 
+  /// All currently attached [DaxyHeadless] clients.
+  List<DaxyHeadless> get headlessClients => List.unmodifiable(_headlessClients);
+
   /// The running [http_proxy.ProxyServer], if any.
   http_proxy.ProxyServer? get proxyServer => _proxyServer;
 
@@ -75,6 +81,10 @@ class DaxyServer({
 
     _application?.dispose();
     _gui?.dispose();
+    for (final headless in _headlessClients) {
+      headless.dispose();
+    }
+    _headlessClients.clear();
     final proxy = _proxyServer;
     _proxyServer = null;
     if (proxy != null) {
@@ -82,6 +92,23 @@ class DaxyServer({
     }
     _server?.close();
     _server = null;
+  }
+
+  /// Sends an RPC request that requires a response exclusively to the attached
+  /// [DaxyGui] (never to headless clients).
+  ///
+  /// Returns `null` immediately when no GUI is attached so the caller can
+  /// proceed with the request unmodified.
+  Future<Y?> requestGui<X extends Jsonable, Y extends Jsonable>(
+    RpcMethod<X, Y> method,
+    X params,
+  ) async {
+    final gui = _gui;
+    if (gui == null) {
+      return null;
+    }
+
+    return method.send(gui.peer, params);
   }
 
   /// Starts serving on the given [address] and [port], and optionally starts the
@@ -189,6 +216,21 @@ class DaxyServer({
               await _persistence.readAll(collection: collection);
             }
             break;
+          case AttachType.headless:
+            final headless = DaxyHeadless(peer: peer);
+            _headlessClients.add(headless);
+            onDisconnect = () {
+              if (_headlessClients.remove(headless)) {
+                _logger.info('Headless client disconnected');
+              }
+            };
+
+            headless.initialize();
+
+            for (final collection in PersistCollection.values) {
+              await _persistence.readAll(collection: collection);
+            }
+            break;
         }
         return params;
       });
@@ -204,30 +246,27 @@ class DaxyServer({
     return server;
   }
 
-  /// Sends response-phase GUI notifications and evaluates any transient
-  /// variables defined on [interceptor].
+  /// Sends response-phase notifications and evaluates any transient variables
+  /// defined on [interceptor].
   void _finalizeResponsePhase({
     required ProxyInterceptor? interceptor,
     required bool notifyIntercepted,
     required DaxyProxyEntry originalRequest,
     required DaxyProxyEntry response,
   }) {
-    final gui = _gui;
-    if (gui != null) {
-      if (notifyIntercepted && interceptor != null) {
-        RpcNotification.intercepted.send(
-          gui.peer,
-          InterceptedParams(
-            interceptorId: interceptor.id,
-            requestId: originalRequest.id,
-          ),
-        );
-      }
-      RpcNotification.onResponse.send(
-        gui.peer,
-        response.copyWith(id: originalRequest.id),
+    if (notifyIntercepted && interceptor != null) {
+      _notifyAll(
+        RpcNotification.intercepted,
+        InterceptedParams(
+          interceptorId: interceptor.id,
+          requestId: originalRequest.id,
+        ),
       );
     }
+    _notifyAll(
+      RpcNotification.onResponse,
+      response.copyWith(id: originalRequest.id),
+    );
 
     // An interceptor may define transient variables; evaluate each against the
     // final context and hand them off to [_onTransientVariablesChanged].
@@ -248,6 +287,22 @@ class DaxyServer({
       }
 
       _onTransientVariablesChanged(vars);
+    }
+  }
+
+  /// Sends [notification] with [params] to the attached [DaxyGui] (if any) and
+  /// all attached [DaxyHeadless] clients.
+  void _notifyAll<T extends Jsonable>(
+    RpcNotification<T> notification,
+    T params,
+  ) {
+    final gui = _gui;
+    if (gui != null) {
+      notification.send(gui.peer, params);
+    }
+
+    for (final headless in _headlessClients) {
+      notification.send(headless.peer, params);
     }
   }
 
@@ -273,23 +328,15 @@ class DaxyServer({
         break;
     }
 
-    // Keep the GUI in sync with what was reloaded from disk.
-    final gui = _gui;
-    if (gui != null) {
-      _logger.finest('Sending persistence notification to GUI: $collection');
-
-      final peer = _gui?.peer;
-      if (peer != null) {
-        RpcNotification.onPersistenceChanged.send(
-          peer,
-          PersistenceParams(
-            collection: collection,
-            mode: PersistMode.readAll,
-            value: entries,
-          ),
-        );
-      }
-    }
+    // Keep all attached clients in sync with what was reloaded from disk.
+    _notifyAll(
+      RpcNotification.onPersistenceChanged,
+      PersistenceParams(
+        collection: collection,
+        mode: PersistMode.readAll,
+        value: entries,
+      ),
+    );
   }
 
   /// Implements the full proxy flow for a single forwarded request.
@@ -340,24 +387,23 @@ class DaxyServer({
     }
   }
 
-  /// Records transient variables created by an interceptor and notifies the GUI.
+  /// Records transient variables created by an interceptor and notifies all
+  /// attached clients.
   void _onTransientVariablesChanged(Map<String, dynamic> vars) {
     _variable.updateTransient(vars);
-    final gui = _gui;
-
-    if (gui != null) {
-      RpcNotification.onTransientVariablesChanged.send(
-        gui.peer,
-        TransientVariablesParams(variables: vars),
-      );
-    }
+    _notifyAll(
+      RpcNotification.onTransientVariablesChanged,
+      TransientVariablesParams(variables: vars),
+    );
   }
 
-  /// Runs the request-phase interceptor logic and GUI notifications for [request].
+  /// Runs the request-phase interceptor logic and client notifications for
+  /// [request].
   ///
   /// If a request interceptor short-circuits with a response, this also runs
-  /// [_finalizeResponsePhase] (sending `onResponse` to the GUI and evaluating
-  /// transient variables) before returning the short-circuit response.
+  /// [_finalizeResponsePhase] (sending `onResponse` to attached clients and
+  /// evaluating transient variables) before returning the short-circuit
+  /// response.
   Future<(DaxyProxyEntry, DaxyProxyEntry?, ProxyInterceptor?)>
   _processRequestPhase(DaxyProxyEntry request) async {
     final (req, res, inter) = await _interceptor.applyRequestInterceptor(
@@ -366,17 +412,14 @@ class DaxyServer({
     );
 
     final effectiveReq = req ?? request;
-    final gui = _gui;
-    if (gui != null) {
-      // Tell the GUI about the (possibly rewritten) request and, if an
-      // interceptor matched, that the request was intercepted.
-      RpcNotification.onRequest.send(gui.peer, effectiveReq);
-      if (inter != null) {
-        RpcNotification.intercepted.send(
-          gui.peer,
-          InterceptedParams(interceptorId: inter.id, requestId: request.id),
-        );
-      }
+    // Tell all attached clients about the (possibly rewritten) request and, if
+    // an interceptor matched, that the request was intercepted.
+    _notifyAll(RpcNotification.onRequest, effectiveReq);
+    if (inter != null) {
+      _notifyAll(
+        RpcNotification.intercepted,
+        InterceptedParams(interceptorId: inter.id, requestId: request.id),
+      );
     }
 
     if (res != null) {

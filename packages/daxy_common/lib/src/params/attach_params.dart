@@ -31,4 +31,7 @@ enum AttachType {
 
   /// The Daxy GUI (the Flutter app).
   gui,
+
+  /// A headless client observing notifications from the Daxy server.
+  headless,
 }

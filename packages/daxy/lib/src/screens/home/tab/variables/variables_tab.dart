@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:daxy/src/core/navigation/routes.dart';
 import 'package:daxy/src/core/repository/repository_locator.dart';
 import 'package:daxy/src/core/repository/variable_repository.dart';
 import 'package:daxy/src/core/service/daxy_service.dart';
@@ -224,6 +225,7 @@ class _VariableEditorState() extends State<_VariableEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final controller = _controller;
     return Column(
       children: [
         Expanded(
@@ -233,6 +235,11 @@ class _VariableEditorState() extends State<_VariableEditor> {
                 padding: const EdgeInsets.symmetric(horizontal: 8.0),
                 child: _buildMonaco(context),
               ),
+              if (controller != null)
+                MonacoFocusGuard(
+                  controller: controller,
+                  modalRouteObserver: Routes.routeObserver,
+                ),
               if (!_ready)
                 Positioned.fill(
                   child: ColoredBox(

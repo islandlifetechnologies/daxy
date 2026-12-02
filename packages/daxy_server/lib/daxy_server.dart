@@ -5,6 +5,7 @@
 // the repositories and services back them.
 export 'src/daxy_application.dart';
 export 'src/daxy_gui.dart';
+export 'src/daxy_headless.dart';
 export 'src/daxy_peer.dart';
 export 'src/daxy_server.dart';
 //

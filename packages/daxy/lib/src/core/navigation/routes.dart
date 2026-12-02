@@ -1,9 +1,15 @@
 import 'package:daxy/src/core/model/tabs.dart';
 import 'package:daxy/src/screens/home/home_screen.dart';
+import 'package:flutter_monaco/flutter_monaco.dart';
 import 'package:go_router/go_router.dart';
 
 /// Builds the application's [GoRouter] configuration.
 class const Routes._() {
+  /// Observes [ModalRoute] transitions (including dialogs and menus) so
+  /// [MonacoFocusGuard] can disable Monaco pointer interception underneath
+  /// modal overlays.
+  static final routeObserver = MonacoRouteObserver();
+
   /// Returns the [GoRouter] that powers [MaterialApp.router].
   ///
   /// A single [ShellRoute] hosts the [HomeScreen] chrome and generates one
@@ -11,6 +17,7 @@ class const Routes._() {
   /// redirects to the default [Tabs.proxy] tab.
   static GoRouter routerConfig() => GoRouter(
     initialLocation: '/',
+    observers: [routeObserver],
     routes: <RouteBase>[
       ShellRoute(
         builder: (context, state, child) => const HomeScreen(),

@@ -131,7 +131,10 @@ void main() {
         List<TransientVariablesParams> transientVars,
       })
     >
-    connectGui() async {
+    connectClient({
+      String name = 'test-gui',
+      AttachType type = AttachType.gui,
+    }) async {
       final channel = IOWebSocketChannel.connect(
         'ws://localhost:${wsServer.port}',
       );
@@ -152,10 +155,7 @@ void main() {
 
       unawaited(peer.listen());
 
-      await RpcMethod.attach.send(
-        peer,
-        AttachParams(name: 'test-gui', type: AttachType.gui),
-      );
+      await RpcMethod.attach.send(peer, AttachParams(name: name, type: type));
 
       return (
         peer: peer,
@@ -165,6 +165,17 @@ void main() {
         transientVars: transientVars,
       );
     }
+
+    Future<
+      ({
+        Peer peer,
+        List<DaxyProxyEntry> requests,
+        List<DaxyProxyEntry> responses,
+        List<InterceptedParams> intercepted,
+        List<TransientVariablesParams> transientVars,
+      })
+    >
+    connectGui() => connectClient();
 
     test(
       'forwards unmatched HTTP request to upstream and notifies GUI',
@@ -445,5 +456,67 @@ void main() {
 
       await appPeer.close();
     });
+
+    test(
+      'supports multiple headless clients alongside GUI without disconnecting GUI and broadcasts notifications to all',
+      () async {
+        final gui = await connectGui();
+        final headless1 = await connectClient(
+          name: 'headless-1',
+          type: AttachType.headless,
+        );
+        final headless2 = await connectClient(
+          name: 'headless-2',
+          type: AttachType.headless,
+        );
+
+        expect(daxyServer.gui, isNotNull);
+        expect(daxyServer.headlessClients, hasLength(2));
+
+        await sendProxiedRequest(path: '/broadcast-test');
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        for (final client in [gui, headless1, headless2]) {
+          expect(client.requests, hasLength(1));
+          expect(client.requests.first.uri.path, equals('/broadcast-test'));
+          expect(client.responses, hasLength(1));
+        }
+
+        await headless1.peer.close();
+        await headless2.peer.close();
+        await gui.peer.close();
+      },
+    );
+
+    test(
+      'requestGui returns null when only headless clients are connected',
+      () async {
+        final headless = await connectClient(
+          name: 'headless-only',
+          type: AttachType.headless,
+        );
+
+        expect(daxyServer.gui, isNull);
+        expect(daxyServer.headlessClients, hasLength(1));
+
+        final result = await daxyServer.requestGui(
+          RpcMethod.evaluateExpression,
+          EvaluateExpressionParams.fromGui(
+            expression: r'${method}',
+            request: DaxyProxyEntry(
+              context: const {},
+              method: 'GET',
+              plugin: 'http',
+              uri: Uri.parse('http://localhost/test'),
+            ),
+            response: null,
+          ),
+        );
+
+        expect(result, isNull);
+
+        await headless.peer.close();
+      },
+    );
   });
 }

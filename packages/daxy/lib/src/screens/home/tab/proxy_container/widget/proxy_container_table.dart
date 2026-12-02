@@ -301,6 +301,10 @@ class _ProxyContainerTableState() extends State<ProxyContainerTable> {
               size: 16.0,
             ),
           ),
+          headerStyle: const TextStyle(
+            color: DaxyTheme.textPrimary,
+            fontWeight: FontWeight.bold,
+          ),
           headers: columns,
           initialColumnSizes: [
             FlexTableColumnSize(size: 48.0),

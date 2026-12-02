@@ -1,3 +1,7 @@
+// Third-party widgets (e.g. FlexTable, TypeAheadField) still read
+// `package:flutter/material.dart`'s Theme, so we bridge DaxyTheme to it.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as material;
 import 'package:material_ui/material_ui.dart';
 
 /// Shared animation defaults used across the GUI.
@@ -61,6 +65,50 @@ class const DaxyTheme._() {
     fontFamily: 'monospace',
     fontFamilyFallback: <String>['Courier', 'Courier New'],
   );
+
+  /// Builds a matching `package:flutter/material.dart` dark [material.ThemeData]
+  /// for third-party widgets (such as `FlexTable` and `TypeAheadField`) that
+  /// read `material.Theme.of(context)` instead of `material_ui`'s theme.
+  static material.ThemeData get materialTheme {
+    final base = material.ThemeData.dark(useMaterial3: true);
+
+    return base.copyWith(
+      canvasColor: background,
+      colorScheme: const material.ColorScheme.dark(
+        error: error,
+        onSecondary: Colors.white,
+        onSurface: onSurface,
+        primary: primary,
+        primaryContainer: primaryContainer,
+        secondary: secondary,
+        surface: surface,
+        surfaceContainerHighest: surfaceContainer,
+      ),
+      dividerTheme: const material.DividerThemeData(color: border),
+      inputDecorationTheme: material.InputDecorationTheme(
+        border: material.OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: border),
+        ),
+        enabledBorder: material.OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: border),
+        ),
+        fillColor: background,
+        filled: true,
+        focusedBorder: material.OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: accent, width: 2),
+        ),
+        hintStyle: TextStyle(
+          color: DaxyTheme.textPrimary.withValues(alpha: 0.5),
+        ),
+        labelStyle: const TextStyle(color: textSecondary),
+      ),
+      primaryColor: background,
+      scaffoldBackgroundColor: background,
+    );
+  }
 
   /// Builds the app's dark [ThemeData], layering the Daxy palette and component
   /// styles on top of the Material 3 dark theme.

@@ -6,6 +6,8 @@ import 'package:daxy/src/core/repository/session_repository.dart';
 import 'package:daxy/src/core/repository/variable_repository.dart';
 import 'package:daxy/src/core/service/daxy_service.dart';
 import 'package:daxy/src/core/theme/daxy_theme.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as material;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -68,6 +70,10 @@ class DaxyState() extends State<Daxy> {
         ),
         theme: DaxyTheme.theme,
         title: 'Daxy',
+        builder: (context, child) => material.Theme(
+          data: DaxyTheme.materialTheme,
+          child: child ?? const SizedBox.shrink(),
+        ),
       ),
     );
   }

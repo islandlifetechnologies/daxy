@@ -133,8 +133,15 @@ class _InterceptorTableState() extends State<InterceptorTable> {
         selectedColor: DaxyTheme.accent.withValues(alpha: 0.3),
       ),
       dataStyle: DaxyTheme.monospace,
-      headerBuilder: FlexFilterHeaderCellBuilder(controller: _filterController),
+      headerBuilder: FlexFilterHeaderCellBuilder(
+        controller: _filterController,
+        icon: const Icon(Icons.filter_alt, color: Colors.white, size: 16.0),
+      ),
       headerDividerBuilder: FlexDefaultHeaderDividerBuilder(),
+      headerStyle: const TextStyle(
+        color: DaxyTheme.textPrimary,
+        fontWeight: FontWeight.bold,
+      ),
       headers: <FlexTableCell>[
         FlexTableCell(
           value: 'Enabled',

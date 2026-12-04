@@ -161,7 +161,8 @@ class DaxyServer({
     final connectedChannels = server
         .transform(WebSocketTransformer())
         .map(IOWebSocketChannel.new);
-    connectedChannels.listen((WebSocketChannel socket) async {
+    connectedChannels.listen(
+      (WebSocketChannel socket) async {
       final peer = Peer(socket.cast<String>());
 
       // Set once an application or GUI is attached; invoked when that peer closes.
@@ -237,11 +238,20 @@ class DaxyServer({
       });
 
       // Wait for this peer's connection to close, then run its disconnect hook.
-      await peer.listen();
-      if (onDisconnect != null) {
-        onDisconnect!();
+      try {
+        await peer.listen();
+      } catch (e, stack) {
+        _logger.warning('Peer connection error', e, stack);
+      } finally {
+        if (onDisconnect != null) {
+          onDisconnect!();
+        }
       }
-    });
+    },
+    onError: (Object e, StackTrace s) {
+      _logger.warning('WebSocket server error', e, s);
+    },
+  );
     _server = server;
 
     return server;

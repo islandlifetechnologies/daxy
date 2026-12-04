@@ -378,6 +378,11 @@ class const ProxyConnection({
 
   /// Handles the connection lifecycle.
   Future<void> handle() async {
+    unawaited(
+      _clientSocket.done.catchError((Object e, StackTrace s) {
+        _log.fine('Client socket error', e, s);
+      }),
+    );
     try {
       await _handleConnection();
     } catch (e, stack) {
@@ -440,16 +445,7 @@ class const ProxyConnection({
         ctx,
         bufferedData: bufferedClientHello,
       );
-    } catch (e, stack) {
-      stderr.writeln('TLS handshake with client failed for $host:$port');
-      stderr.writeln('bufferedData length=${bufferedClientHello.length}');
-      stderr.writeln('error=$e');
-      stderr.writeln('$stack');
-      _log.warning(
-        'TLS handshake with client failed for $host:$port',
-        e,
-        stack,
-      );
+    } catch (e) {
       return;
     }
 
@@ -473,8 +469,7 @@ class const ProxyConnection({
         );
       }
     } finally {
-      // ignore: unawaited_futures
-      clientHttpServer.close();
+      unawaited(clientHttpServer.close().catchError((_) {}));
       httpClient.close(force: true);
       tlsClient.destroy();
     }
@@ -649,6 +644,7 @@ class const ProxyConnection({
       ..connectionTimeout = const Duration(seconds: 30)
       ..autoUncompress = false;
 
+    var responseWritten = false;
     try {
       final upReq = await client.openUrl(intercepted.method, intercepted.url);
       intercepted.headers.forEach((name, values) {
@@ -676,6 +672,7 @@ class const ProxyConnection({
         await _decodedResponse(upResp),
       );
 
+      responseWritten = true;
       _writeRawHttpResponse(
         body: proxyResp.body,
         headers: proxyResp.headers,
@@ -685,9 +682,14 @@ class const ProxyConnection({
       await _clientSocket.flush();
     } catch (e, stack) {
       _log.warning('Error proxying HTTP', e, stack);
-      _clientSocket.write(
-        'HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n',
-      );
+      if (!responseWritten) {
+        try {
+          _clientSocket.write(
+            'HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n',
+          );
+          await _clientSocket.flush();
+        } catch (_) {}
+      }
     } finally {
       client.close(force: true);
     }
@@ -716,11 +718,16 @@ class const ProxyConnection({
     void shutdown() {
       if (closed) return;
       closed = true;
-      // ignore: unawaited_futures
-      httpServer.close(force: true);
+      unawaited(httpServer.close(force: true).catchError((_) {}));
       loopSocket.destroy();
       tlsClient.destroy();
     }
+
+    // Handle asynchronous write errors on both sockets' `done` futures (e.g.
+    // ECONNRESET when the client disconnects mid-response), which otherwise
+    // surface as unhandled errors without a stack trace and crash the process.
+    unawaited(tlsClient.done.then((_) => shutdown(), onError: (_) => shutdown()));
+    unawaited(loopSocket.done.then((_) => shutdown(), onError: (_) => shutdown()));
 
     // Client → HttpServer: decrypted request bytes.
     tlsClient.listen(

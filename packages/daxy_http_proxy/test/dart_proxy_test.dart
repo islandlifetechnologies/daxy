@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:daxy_http_proxy/daxy_http_proxy.dart';
@@ -167,6 +168,103 @@ void main() {
       await server.start();
       expect(server.start(), throwsStateError);
     });
+
+    test(
+      'survives client connection reset mid-response without crashing',
+      () async {
+        final upstreamHttp = await HttpServer.bind(
+          InternetAddress.loopbackIPv4,
+          0,
+        );
+        upstreamHttp.listen((req) async {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          req.response.statusCode = 200;
+          req.response.write('hello' * 10000);
+          await req.response.close();
+        });
+
+        final upstreamHttps = await HttpServer.bindSecure(
+          InternetAddress.loopbackIPv4,
+          0,
+          ca.securityContextForHost('127.0.0.1'),
+        );
+        upstreamHttps.listen((req) async {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          req.response.statusCode = 200;
+          req.response.write('hello' * 10000);
+          await req.response.close();
+        });
+
+        final anyServer = ProxyServer(
+          ProxyServerConfig(
+            address: InternetAddress.anyIPv4,
+            ca: ca,
+            port: 0,
+          ),
+        );
+        await anyServer.start();
+        addTearDown(() async {
+          await anyServer.stop();
+          await upstreamHttp.close(force: true);
+          await upstreamHttps.close(force: true);
+        });
+
+        final proxyPort = anyServer.port!;
+
+        // Plain HTTP: client resets before response is written.
+        final plainClient = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          proxyPort,
+        );
+        plainClient.write(
+          'GET http://127.0.0.1:${upstreamHttp.port}/ HTTP/1.1\r\n'
+          'Host: 127.0.0.1:${upstreamHttp.port}\r\n\r\n',
+        );
+        await plainClient.flush();
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        plainClient.destroy();
+
+        // HTTPS CONNECT: client resets after TLS handshake and request,
+        // before upstream response is written back to tlsClient.
+        final raw = await Socket.connect(
+          InternetAddress.loopbackIPv4,
+          proxyPort,
+        );
+        raw.write(
+          'CONNECT 127.0.0.1:${upstreamHttps.port} HTTP/1.1\r\n'
+          'Host: 127.0.0.1:${upstreamHttps.port}\r\n\r\n',
+        );
+        await raw.flush();
+
+        final connectAck = Completer<void>();
+        final buf = <int>[];
+        late StreamSubscription<List<int>> sub;
+        sub = raw.listen((data) {
+          buf.addAll(data);
+          if (String.fromCharCodes(buf).contains('\r\n\r\n')) {
+            sub.pause();
+            if (!connectAck.isCompleted) connectAck.complete();
+          }
+        });
+        addTearDown(sub.cancel);
+        await connectAck.future;
+
+        final tls = await SecureSocket.secure(
+          raw,
+          onBadCertificate: (_) => true,
+        );
+        tls.write(
+          'GET / HTTP/1.1\r\nHost: 127.0.0.1:${upstreamHttps.port}\r\n\r\n',
+        );
+        await tls.flush();
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        tls.destroy();
+
+        // Allow upstream responses to arrive and fail on the reset sockets.
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        expect(anyServer.isRunning, isTrue);
+      },
+    );
   });
 
   group('ProxyInterceptor', () {

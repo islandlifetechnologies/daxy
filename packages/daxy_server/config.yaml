@@ -2,6 +2,12 @@ ip: 0.0.0.0
 logging: FINEST
 port: 5433
 proxyPort: 8888
+# ignore:
+#   - .*\.png$
+#   - url: /health
+#     method: GET
+# record:
+#   - ^https://api\.example\.com/.*
 ca:
   cert: |-
     -----BEGIN CERTIFICATE-----

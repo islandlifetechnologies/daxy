@@ -16,6 +16,9 @@ class const ProxyRequest({
   /// returns this response directly to the client.
   final ProxyResponse? response,
 
+  /// When `true`, suppresses proxy logging for this request and its response.
+  final bool silent = false,
+
   /// The full URL of the request.
   required final Uri url,
 });

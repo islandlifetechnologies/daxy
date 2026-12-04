@@ -224,5 +224,67 @@ void main() {
       expect(output, contains('Install Custom CA'));
       expect(output, contains('Install Org'));
     });
+
+    test('parses ignore and record filter rules from YAML', () {
+      final configFile = fs.file('${tempDir.path}/config.yaml')
+        ..writeAsStringSync(
+          'ignore:\n'
+          '  - .*\\.png\$\n'
+          '  - url: /health\n'
+          '    method: GET\n'
+          'record:\n'
+          '  - ^http://localhost/api/.*\n'
+          '  - url: /items\n'
+          '    method: POST|PUT\n',
+        );
+
+      final config = ServerConfig.loadOrCreate(configFile);
+
+      expect(config.ignore, hasLength(2));
+      expect(
+        config.ignore![0].matches(
+          method: 'GET',
+          url: 'http://example.com/logo.png',
+        ),
+        isTrue,
+      );
+      expect(
+        config.ignore![1].matches(
+          method: 'GET',
+          url: 'http://example.com/health',
+        ),
+        isTrue,
+      );
+      expect(
+        config.ignore![1].matches(
+          method: 'POST',
+          url: 'http://example.com/health',
+        ),
+        isFalse,
+      );
+
+      expect(config.record, hasLength(2));
+      expect(
+        config.record![0].matches(
+          method: 'GET',
+          url: 'http://localhost/api/users',
+        ),
+        isTrue,
+      );
+      expect(
+        config.record![1].matches(
+          method: 'post',
+          url: 'http://localhost/items',
+        ),
+        isTrue,
+      );
+      expect(
+        config.record![1].matches(
+          method: 'GET',
+          url: 'http://localhost/items',
+        ),
+        isFalse,
+      );
+    });
   });
 }

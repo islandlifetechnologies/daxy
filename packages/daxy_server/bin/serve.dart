@@ -82,7 +82,9 @@ void main(List<String> args, {Map<String, String>? env}) async {
   await server.serve(
     address: InternetAddress(config.ip),
     ca: ca,
+    ignore: config.ignore,
     port: config.port,
     proxyPort: config.proxyPort,
+    record: config.record,
   );
 }

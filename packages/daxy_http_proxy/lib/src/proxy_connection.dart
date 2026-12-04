@@ -63,8 +63,9 @@ class const ProxyConnection({
   /// If the encoding is unknown or decoding fails, the body and headers are
   /// passed through untouched.
   static Future<ProxyResponse> _decodedResponse(
-    HttpClientResponse upResp,
-  ) async {
+    HttpClientResponse upResp, {
+    bool silent = false,
+  }) async {
     final raw = await _collectBytes(upResp);
     final headers = ProxyHttpHeaders.copyOf(upResp.headers);
 
@@ -97,7 +98,9 @@ class const ProxyConnection({
         };
       }
     } catch (e) {
-      _log.fine('Not decoding body (Content-Encoding: $encodingHeader): $e');
+      if (!silent) {
+        _log.fine('Not decoding body (Content-Encoding: $encodingHeader): $e');
+      }
       return _MutableProxyResponse(
         body: raw,
         headers: headers,
@@ -108,9 +111,11 @@ class const ProxyConnection({
     headers
       ..removeAll(HttpHeaders.contentEncodingHeader)
       ..contentLength = body.length;
-    _log.fine(
-      'Decoded $encodingHeader body: ${raw.length} → ${body.length} bytes',
-    );
+    if (!silent) {
+      _log.fine(
+        'Decoded $encodingHeader body: ${raw.length} → ${body.length} bytes',
+      );
+    }
     return _MutableProxyResponse(
       body: body,
       headers: headers,
@@ -539,11 +544,15 @@ class const ProxyConnection({
     );
 
     final intercepted = await _applyRequestInterceptors(proxyReq);
-    _log.info('→ ${intercepted.method} ${intercepted.url}');
+    if (!intercepted.silent) {
+      _log.info('→ ${intercepted.method} ${intercepted.url}');
+    }
 
     if (intercepted.response != null) {
       final proxyResp = intercepted.response!;
-      _log.info('← ${proxyResp.statusCode} ${intercepted.url}');
+      if (!intercepted.silent) {
+        _log.info('← ${proxyResp.statusCode} ${intercepted.url}');
+      }
       await _writeHttpResponse(
         method: intercepted.method,
         proxyResp: proxyResp,
@@ -584,10 +593,12 @@ class const ProxyConnection({
       final upResp = await upReq.close();
       final proxyResp = await _applyResponseInterceptors(
         intercepted,
-        await _decodedResponse(upResp),
+        await _decodedResponse(upResp, silent: intercepted.silent),
       );
 
-      _log.info('← ${proxyResp.statusCode} ${intercepted.url}');
+      if (!intercepted.silent) {
+        _log.info('← ${proxyResp.statusCode} ${intercepted.url}');
+      }
 
       await _writeHttpResponse(
         method: intercepted.method,
@@ -595,7 +606,9 @@ class const ProxyConnection({
         req: req,
       );
     } catch (e) {
-      _log.warning('Upstream error for ${intercepted.url}', e);
+      if (!intercepted.silent) {
+        _log.warning('Upstream error for ${intercepted.url}', e);
+      }
       try {
         req.response.statusCode = HttpStatus.badGateway;
         await req.response.close();
@@ -669,7 +682,7 @@ class const ProxyConnection({
       final upResp = await upReq.close();
       final proxyResp = await _applyResponseInterceptors(
         intercepted,
-        await _decodedResponse(upResp),
+        await _decodedResponse(upResp, silent: intercepted.silent),
       );
 
       responseWritten = true;
@@ -681,9 +694,11 @@ class const ProxyConnection({
       );
       await _clientSocket.flush();
     } catch (e) {
-      _log.warning(
-        'Error proxying HTTP -- ${intercepted.method} ${intercepted.url}',
-      );
+      if (!intercepted.silent) {
+        _log.warning(
+          'Error proxying HTTP -- ${intercepted.method} ${intercepted.url}',
+        );
+      }
       if (!responseWritten) {
         try {
           _clientSocket.write(
@@ -789,6 +804,9 @@ class const _DartHttpProxyRequest({
 }) implements ProxyRequest {
   @override
   ProxyResponse? get response => null;
+
+  @override
+  bool get silent => false;
 }
 
 /// A mutable [ProxyRequest] backed by raw header maps (used for plain HTTP).
@@ -803,6 +821,9 @@ class const _MutableProxyRequest({
 
   @override
   ProxyResponse? get response => null;
+
+  @override
+  bool get silent => false;
 }
 
 /// A mutable [ProxyResponse] backed by a [dart:io] [HttpHeaders].

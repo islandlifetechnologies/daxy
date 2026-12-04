@@ -58,8 +58,14 @@ class DaxyServer({
   /// The currently attached GUI peer, if any.
   DaxyGui? _gui;
 
+  /// Request filter rules that disable logging and client notifications.
+  List<RequestFilterRule>? _ignore;
+
   /// The underlying HTTP/HTTPS proxy server, or null when not running.
   http_proxy.ProxyServer? _proxyServer;
+
+  /// Request filter rules that restrict logging and client notifications.
+  List<RequestFilterRule>? _record;
 
   /// The underlying HTTP/WebSocket server, or null when not serving.
   HttpServer? _server;
@@ -121,9 +127,13 @@ class DaxyServer({
   Future<HttpServer> serve({
     InternetAddress? address,
     http_proxy.CertificateAuthority? ca,
+    List<RequestFilterRule>? ignore,
     int port = 5433,
     int? proxyPort = 8888,
+    List<RequestFilterRule>? record,
   }) async {
+    _ignore = ignore;
+    _record = record;
     await _interceptor.initialize();
     await _loggingService.initialize();
     await _persistence.initialize();
@@ -261,23 +271,26 @@ class DaxyServer({
   /// defined on [interceptor].
   void _finalizeResponsePhase({
     required ProxyInterceptor? interceptor,
+    bool notify = true,
     required bool notifyIntercepted,
     required DaxyProxyEntry originalRequest,
     required DaxyProxyEntry response,
   }) {
-    if (notifyIntercepted && interceptor != null) {
+    if (notify) {
+      if (notifyIntercepted && interceptor != null) {
+        _notifyAll(
+          RpcNotification.intercepted,
+          InterceptedParams(
+            interceptorId: interceptor.id,
+            requestId: originalRequest.id,
+          ),
+        );
+      }
       _notifyAll(
-        RpcNotification.intercepted,
-        InterceptedParams(
-          interceptorId: interceptor.id,
-          requestId: originalRequest.id,
-        ),
+        RpcNotification.onResponse,
+        response.copyWith(id: originalRequest.id),
       );
     }
-    _notifyAll(
-      RpcNotification.onResponse,
-      response.copyWith(id: originalRequest.id),
-    );
 
     // An interceptor may define transient variables; evaluate each against the
     // final context and hand them off to [_onTransientVariablesChanged].
@@ -297,8 +310,24 @@ class DaxyServer({
         vars[entry.key] = value;
       }
 
-      _onTransientVariablesChanged(vars);
+      _onTransientVariablesChanged(vars, notify: notify);
     }
+  }
+
+  /// Returns `true` when [method] and [uri] should be ignored (no logging and
+  /// no notifications to attached clients).
+  bool _isRequestIgnored({required String method, required Uri uri}) {
+    final url = uri.toString();
+    final ignore = _ignore;
+    if (ignore != null &&
+        ignore.any((rule) => rule.matches(method: method, url: url))) {
+      return true;
+    }
+    final record = _record;
+    if (record != null && record.isNotEmpty) {
+      return !record.any((rule) => rule.matches(method: method, url: url));
+    }
+    return false;
   }
 
   /// Sends [notification] with [params] to the attached [DaxyGui] (if any) and
@@ -361,9 +390,13 @@ class DaxyServer({
   Future<DaxyProxyEntry> _onRequest(ProxyParams params) async {
     try {
       final request = params.request;
+      final ignored = _isRequestIgnored(
+        method: request.method,
+        uri: request.uri,
+      );
 
       final (effectiveReq, shortCircuitRes, reqInter) =
-          await _processRequestPhase(request);
+          await _processRequestPhase(request, notify: !ignored);
 
       if (shortCircuitRes != null) {
         return shortCircuitRes;
@@ -384,6 +417,7 @@ class DaxyServer({
 
       final (res, _) = await _processResponsePhase(
         effectiveRequest: effectiveReq,
+        notify: !ignored,
         originalRequest: request,
         requestInterceptor: reqInter,
         response: appRes,
@@ -399,13 +433,18 @@ class DaxyServer({
   }
 
   /// Records transient variables created by an interceptor and notifies all
-  /// attached clients.
-  void _onTransientVariablesChanged(Map<String, dynamic> vars) {
+  /// attached clients when [notify] is `true`.
+  void _onTransientVariablesChanged(
+    Map<String, dynamic> vars, {
+    bool notify = true,
+  }) {
     _variable.updateTransient(vars);
-    _notifyAll(
-      RpcNotification.onTransientVariablesChanged,
-      TransientVariablesParams(variables: vars),
-    );
+    if (notify) {
+      _notifyAll(
+        RpcNotification.onTransientVariablesChanged,
+        TransientVariablesParams(variables: vars),
+      );
+    }
   }
 
   /// Runs the request-phase interceptor logic and client notifications for
@@ -416,26 +455,29 @@ class DaxyServer({
   /// evaluating transient variables) before returning the short-circuit
   /// response.
   Future<(DaxyProxyEntry, DaxyProxyEntry?, ProxyInterceptor?)>
-  _processRequestPhase(DaxyProxyEntry request) async {
+  _processRequestPhase(DaxyProxyEntry request, {bool notify = true}) async {
     final (req, res, inter) = await _interceptor.applyRequestInterceptor(
       request: request,
       variables: _variable.variables,
     );
 
     final effectiveReq = req ?? request;
-    // Tell all attached clients about the (possibly rewritten) request and, if
-    // an interceptor matched, that the request was intercepted.
-    _notifyAll(RpcNotification.onRequest, effectiveReq);
-    if (inter != null) {
-      _notifyAll(
-        RpcNotification.intercepted,
-        InterceptedParams(interceptorId: inter.id, requestId: request.id),
-      );
+    if (notify) {
+      // Tell all attached clients about the (possibly rewritten) request and, if
+      // an interceptor matched, that the request was intercepted.
+      _notifyAll(RpcNotification.onRequest, effectiveReq);
+      if (inter != null) {
+        _notifyAll(
+          RpcNotification.intercepted,
+          InterceptedParams(interceptorId: inter.id, requestId: request.id),
+        );
+      }
     }
 
     if (res != null) {
       _finalizeResponsePhase(
         interceptor: inter,
+        notify: notify,
         notifyIntercepted: false,
         originalRequest: request,
         response: res,
@@ -449,6 +491,7 @@ class DaxyServer({
   /// variable evaluation for [response].
   Future<(DaxyProxyEntry, ProxyInterceptor?)> _processResponsePhase({
     required DaxyProxyEntry effectiveRequest,
+    bool notify = true,
     required DaxyProxyEntry originalRequest,
     required ProxyInterceptor? requestInterceptor,
     required DaxyProxyEntry response,
@@ -465,6 +508,7 @@ class DaxyServer({
 
     _finalizeResponsePhase(
       interceptor: activeInter,
+      notify: notify,
       notifyIntercepted: resInter != null,
       originalRequest: originalRequest,
       response: finalRes,
@@ -479,8 +523,9 @@ class _DaxyHttpProxyInterceptor(final DaxyServer _server)
   final _requestStates =
       Expando<
         ({
-          DaxyProxyEntry originalRequest,
           DaxyProxyEntry effectiveRequest,
+          bool ignored,
+          DaxyProxyEntry originalRequest,
           ProxyInterceptor? requestInterceptor,
         })
       >();
@@ -490,8 +535,12 @@ class _DaxyHttpProxyInterceptor(final DaxyServer _server)
     http_proxy.ProxyRequest request,
   ) async {
     final daxyRequest = _toDaxyRequest(request);
+    final ignored = _server._isRequestIgnored(
+      method: request.method,
+      uri: request.url,
+    );
     final (effectiveReq, shortCircuitRes, reqInter) = await _server
-        ._processRequestPhase(daxyRequest);
+        ._processRequestPhase(daxyRequest, notify: !ignored);
 
     if (shortCircuitRes != null) {
       return http_proxy.ProxyRequest(
@@ -499,22 +548,25 @@ class _DaxyHttpProxyInterceptor(final DaxyServer _server)
         headers: request.headers,
         method: request.method,
         response: _toProxyResponse(shortCircuitRes),
+        silent: ignored,
         url: request.url,
       );
     }
 
     final proxyReq = reqInter != null
-        ? _toProxyRequest(request, effectiveReq)
+        ? _toProxyRequest(request, effectiveReq, silent: ignored)
         : http_proxy.ProxyRequest(
             body: request.body,
             headers: request.headers,
             method: request.method,
+            silent: ignored,
             url: request.url,
           );
 
     _requestStates[proxyReq] = (
-      originalRequest: daxyRequest,
       effectiveRequest: effectiveReq,
+      ignored: ignored,
+      originalRequest: daxyRequest,
       requestInterceptor: reqInter,
     );
 
@@ -530,10 +582,14 @@ class _DaxyHttpProxyInterceptor(final DaxyServer _server)
     final originalRequest = state?.originalRequest ?? _toDaxyRequest(request);
     final effectiveRequest = state?.effectiveRequest ?? originalRequest;
     final requestInterceptor = state?.requestInterceptor;
+    final ignored =
+        state?.ignored ??
+        _server._isRequestIgnored(method: request.method, uri: request.url);
 
     final daxyResponse = _toDaxyResponse(effectiveRequest, response);
     final (finalRes, resInter) = await _server._processResponsePhase(
       effectiveRequest: effectiveRequest,
+      notify: !ignored,
       originalRequest: originalRequest,
       requestInterceptor: requestInterceptor,
       response: daxyResponse,
@@ -631,8 +687,9 @@ class _DaxyHttpProxyInterceptor(final DaxyServer _server)
 
   http_proxy.ProxyRequest _toProxyRequest(
     http_proxy.ProxyRequest original,
-    DaxyProxyEntry entry,
-  ) {
+    DaxyProxyEntry entry, {
+    bool silent = false,
+  }) {
     final rawHeaders = entry.context['headers'];
     final headers = rawHeaders is Map
         ? http_proxy.ProxyHttpHeaders.fromMap(rawHeaders)
@@ -649,6 +706,7 @@ class _DaxyHttpProxyInterceptor(final DaxyServer _server)
       body: bodyBytes,
       headers: headers,
       method: entry.method,
+      silent: silent,
       url: entry.uri,
     );
   }

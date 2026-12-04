@@ -1,6 +1,5 @@
 import 'package:daxy_common/daxy_common.dart';
 import 'package:daxy_server/daxy_server.dart';
-import 'package:daxy_server/src/extensions/proxy_interceptor_extension.dart';
 import 'package:json_rpc_2/error_code.dart';
 import 'package:json_rpc_2/json_rpc_2.dart';
 import 'package:template_expressions/template_expressions.dart';
@@ -15,8 +14,10 @@ class const DaxyGui({
   /// Source of interceptor definitions and the shared template context.
   required final InterceptorRepository _interceptorRepository,
   required super.peer,
+
   /// Reads and writes persisted interceptors and variables.
   required final PersistenceRepository _persistenceRepository,
+
   /// Source of standard and transient variables used when evaluating templates.
   required final VariableRepository _variableRepository,
 }) extends DaxyPeer {

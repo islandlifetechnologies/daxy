@@ -1,0 +1,31 @@
+repos:
+  - repo: https://github.com/islandlifetechnologies/gh_tools
+    rev: v1.1.7
+    hooks:
+      - id: monorepo
+        name: monorepo
+        priority: 1
+      - id: all
+        name: daxy
+        args: ["--path=packages/daxy"]
+        priority: 2
+      - id: all
+        name: daxy_client
+        args: ["--path=packages/daxy_client"]
+        priority: 2
+      - id: all
+        name: daxy_common
+        args: ["--path=packages/daxy_common"]
+        priority: 2
+      - id: all
+        name: daxy_http_proxy
+        args: ["--path=packages/daxy_http_proxy"]
+        priority: 2
+      - id: all
+        name: daxy_plugin_http
+        args: ["--path=packages/daxy_plugin_http"]
+        priority: 2
+      - id: all
+        name: daxy_server
+        args: ["--path=packages/daxy_server"]
+        priority: 2

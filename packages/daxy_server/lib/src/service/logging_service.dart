@@ -28,8 +28,10 @@ String _defaultPrinter(LogRecord record) {
 /// Wires a [Logger]'s output to a [LogPrinter] (defaulting to the console).
 class LoggingService({
   Logger? baseLogger,
+
   /// The minimum level of records to print.
   final Level level = Level.INFO,
+
   /// Formats and emits each captured record.
   final LogPrinter printer = _defaultPrinter,
 }) {

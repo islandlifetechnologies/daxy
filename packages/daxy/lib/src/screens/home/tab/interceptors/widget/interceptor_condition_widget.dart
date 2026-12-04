@@ -19,8 +19,10 @@ import 'package:provider/provider.dart';
 class InterceptorConditionWidget({
   /// The condition being edited.
   required final InterceptorCondition condition,
+
   /// Invoked with an updated [InterceptorCondition] as the fields change.
   required final ValueChanged<InterceptorCondition> onChanged,
+
   /// Invoked when the user requests this condition be removed; `null` hides the
   /// delete button.
   required final VoidCallback? onDelete,
@@ -31,7 +33,8 @@ class InterceptorConditionWidget({
   State createState() => _InterceptorConditionState();
 }
 
-class _InterceptorConditionState() extends State<InterceptorConditionWidget>
+class _InterceptorConditionState()
+    extends State<InterceptorConditionWidget>
     with SingleTickerProviderStateMixin {
   late final AnimationController _animationController;
   late final ContainerRepository _containerRepository;

@@ -3,8 +3,10 @@ import 'package:daxy_server/src/extensions/proxy_interceptor_extension.dart';
 import 'package:logging/logging.dart';
 
 /// Reserved for interceptors that prompt the operator before proceeding.
-typedef PromptCallback =
-    Future<DaxyProxyEntry?> Function(ProxyOnType on, DaxyProxyEntry? entry);
+typedef PromptCallback = Future<DaxyProxyEntry?> Function(
+  ProxyOnType on,
+  DaxyProxyEntry? entry,
+);
 
 /// Factory that builds a fresh [InterceptorRepository].
 typedef InterceptorFactory = InterceptorRepository Function();

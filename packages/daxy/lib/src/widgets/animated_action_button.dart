@@ -21,7 +21,8 @@ class const AnimatedActionButton({
   State createState() => _AnimatedActionButtonState();
 }
 
-class _AnimatedActionButtonState() extends State<AnimatedActionButton>
+class _AnimatedActionButtonState()
+    extends State<AnimatedActionButton>
     with TickerProviderStateMixin {
   late final _errorController = AnimationController(
     duration: widget.errorDuration,

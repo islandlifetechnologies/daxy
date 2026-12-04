@@ -79,9 +79,7 @@ class const ServerConfig({
       file
         ..createSync(recursive: true)
         ..writeAsStringSync(
-          YamlWriter(
-            allowUnquotedStrings: true,
-          ).write(defaultConfig.toJson()),
+          YamlWriter(allowUnquotedStrings: true).write(defaultConfig.toJson()),
         );
       // ignore: avoid_print
       final printer = onCreated ?? print;
@@ -96,10 +94,7 @@ class const ServerConfig({
 
     final parsed = yaon.parse(content);
     if (parsed is Map) {
-      return ServerConfig.fromJson(
-        parsed,
-        defaultLogLevel: defaultLogLevel,
-      );
+      return ServerConfig.fromJson(parsed, defaultLogLevel: defaultLogLevel);
     }
 
     return ServerConfig(logging: defaultLogLevel);
@@ -111,10 +106,6 @@ class const ServerConfig({
     'logging': logging,
     'port': port,
     'proxyPort': proxyPort,
-    if (caCert != null && caKey != null)
-      'ca': {
-        'cert': caCert,
-        'key': caKey,
-      },
+    if (caCert != null && caKey != null) 'ca': {'cert': caCert, 'key': caKey},
   };
 }

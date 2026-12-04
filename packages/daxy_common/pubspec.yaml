@@ -1,6 +1,6 @@
 name: daxy_common
 description: "Common code used by all Daxy packages"
-repository: https://github.com/islandlifetech/daxy
+repository: https://github.com/islandlifetechnologies/daxy
 
 version: 1.0.0
 
@@ -22,6 +22,6 @@ dependencies:
 
 dev_dependencies:
   build_runner: ^2.15.1
-  ilt_lints: ^1.0.0+1
+  ilt_lints: ^2.3.1
   json_serializable: ^6.14.0
   test: ^1.30.0

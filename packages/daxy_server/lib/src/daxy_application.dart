@@ -9,8 +9,10 @@ import 'package:daxy_server/daxy_server.dart';
 /// full proxy flow).
 class const DaxyApplication({
   /// Handles a `proxy` request and returns the resulting [DaxyProxyEntry].
-  required final Future<DaxyProxyEntry> Function(ProxyParams request) _onRequest,
+  required final Future<DaxyProxyEntry> Function(ProxyParams request)
+  _onRequest,
   required super.peer,
+
   /// The owning [DaxyServer], available to handlers that need it.
   required final DaxyServer server,
 }) extends DaxyPeer {

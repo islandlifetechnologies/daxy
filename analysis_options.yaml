@@ -12,8 +12,11 @@ include: package:ilt_lints/lints.yaml
 
 plugins:
   ilt_lints:
-    version: ^2.3.0
+    version: ^2.3.2
+    # path: ../ilt_lints/packages/ilt_lints
+
     diagnostics:
+      export_library: true
       prefer_const_constructors: true
       prefer_named_parameters: true
       prefer_primary_constructors: true

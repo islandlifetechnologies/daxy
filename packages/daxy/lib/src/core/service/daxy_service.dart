@@ -19,6 +19,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 class DaxyService({
   /// The dependency-injection hub used to reach the GUI-side repositories.
   required final RepositoryLocator locator,
+
   /// The WebSocket endpoint of the Daxy server.
   required final Uri uri,
 }) extends StreamNotifier<void> {
@@ -180,7 +181,9 @@ class DaxyService({
                   : const <String>[];
               locator.ignoreRepository.reload(patterns);
               final removedIds = locator.containerRepository.removeIgnored();
-              if (removedIds.contains(locator.sessionRepository.selectedRequestId)) {
+              if (removedIds.contains(
+                locator.sessionRepository.selectedRequestId,
+              )) {
                 locator.sessionRepository.selectedRequestId = null;
               }
               break;

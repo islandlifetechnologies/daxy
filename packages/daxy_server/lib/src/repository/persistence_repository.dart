@@ -11,12 +11,15 @@ import 'package:yaon/yaon.dart';
 
 /// Notifies a listener that a [PersistCollection] changed, passing the freshly
 /// read [entries].
-typedef PersistenceChanged =
-    void Function(PersistCollection colletion, Map<String, dynamic> entries);
+typedef PersistenceChanged = void Function(
+  PersistCollection colletion,
+  Map<String, dynamic> entries,
+);
 
 /// Factory that builds a [PersistenceRepository] wired to an [onChanged] hook.
-typedef PersistenceFactory =
-    PersistenceRepository Function({required PersistenceChanged onChanged});
+typedef PersistenceFactory = PersistenceRepository Function({
+  required PersistenceChanged onChanged,
+});
 
 /// Reads and writes persisted interceptors and variables as YAML files under a
 /// [root] directory.
@@ -26,8 +29,10 @@ typedef PersistenceFactory =
 /// [_reload], which notifies [_onChanged].
 class PersistenceRepository({
   @visibleForTesting final FileSystem _fs = const LocalFileSystem(),
+
   /// Notified whenever a collection is reloaded.
   required final PersistenceChanged _onChanged,
+
   /// The directory that holds the per-collection subdirectories.
   required final Directory root,
 }) {
@@ -57,7 +62,11 @@ class PersistenceRepository({
     _logger.fine('deleteAll(${collection.name})');
     try {
       _batching = true;
-      _fs.directory('${root.path}/${collection.name}').listSync().whereType<File>().forEach((file) => file.deleteSync());
+      _fs
+          .directory('${root.path}/${collection.name}')
+          .listSync()
+          .whereType<File>()
+          .forEach((file) => file.deleteSync());
     } finally {
       _batching = false;
     }
@@ -172,7 +181,10 @@ class PersistenceRepository({
   }) async {
     final records = <String, dynamic>{};
     if (!_batching || force) {
-      final files = _fs.directory('${root.path}/${collection.name}').listSync().whereType<File>();
+      final files = _fs
+          .directory('${root.path}/${collection.name}')
+          .listSync()
+          .whereType<File>();
 
       for (final file in files) {
         try {

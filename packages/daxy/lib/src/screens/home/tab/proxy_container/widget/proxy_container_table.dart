@@ -232,8 +232,7 @@ class _ProxyContainerTableState() extends State<ProxyContainerTable> {
                         if (_ignoreRepository.addPattern(uri)) {
                           _service.updateIgnores(_ignoreRepository.patterns);
                         }
-                        final removedIds = _containerRepository
-                            .removeIgnored();
+                        final removedIds = _containerRepository.removeIgnored();
                         if (removedIds.contains(
                           _sessionRepository.selectedRequestId,
                         )) {

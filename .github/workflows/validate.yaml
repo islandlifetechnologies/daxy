@@ -1,0 +1,80 @@
+name: Validate
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+env:
+  filters: |
+    daxy:
+      paths: [packages/daxy/**]
+    daxy_client:
+      paths: [packages/daxy_client/**]
+    daxy_common:
+      paths: [packages/daxy_common/**]
+    daxy_http_proxy:
+      paths: [packages/daxy_http_proxy/**]
+    daxy_plugin_http:
+      paths: [packages/daxy_plugin_http/**]
+    daxy_server:
+      paths: [packages/daxy_server/**]
+
+jobs:
+  detect_changes:
+    name: "Detect Changes"
+    runs-on: ubuntu-latest
+    outputs:
+      CHANGES: ${{ steps.detect_changes.outputs.CHANGES }}
+      CHANGES_ARRAY: ${{ steps.detect_changes.outputs.CHANGES_ARRAY }}
+    steps:
+      - name: Checkout Code Base
+        uses: actions/checkout@v7
+
+      - uses: islandlifetechnologies/gh_tools@v1
+
+      - name: Look for Changes
+        id: detect_changes
+        shell: bash
+        run: |
+          detect_changes \
+            --filters "${{ env.filters }}" \
+            --token "${{ secrets.GITHUB_TOKEN }}"
+
+  validate:
+    needs:
+      - detect_changes
+    if: ${{ needs.detect_changes.outputs.CHANGES_ARRAY != '[]' && needs.detect_changes.outputs.CHANGES_ARRAY != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.detect_changes.outputs.CHANGES_ARRAY) }}
+    name: "Validate ${{ matrix.package }}"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code Base
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: islandlifetechnologies/gh_tools@v1
+
+      - name: Setup Dart
+        uses: dart-lang/setup-dart@v1
+
+      - name: Validate ${{ matrix.package }}
+        shell: bash
+        run: |
+          set -e
+
+          dart_pre_commit --step=pub-get --path="packages/${{ matrix.package }}"
+          dart_pre_commit --step=build-runner --path="packages/${{ matrix.package }}"
+          dart_pre_commit --step=format-fail --path="packages/${{ matrix.package }}"
+          dart_pre_commit --step=analyze --path="packages/${{ matrix.package }}"
+          dart_pre_commit --step=test --path="packages/${{ matrix.package }}"
+          dart_pre_commit --step=changelog-version --path="packages/${{ matrix.package }}"
+          dart_pre_commit --step=branch-version --path="packages/${{ matrix.package }}"

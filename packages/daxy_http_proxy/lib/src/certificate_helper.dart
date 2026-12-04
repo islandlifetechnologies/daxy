@@ -54,16 +54,11 @@ class const CertificateHelper._() {
       }
     }
 
-    config['ca'] = {
-      'cert': ca.caCertPem,
-      'key': ca.caKeyPem,
-    };
+    config['ca'] = {'cert': ca.caCertPem, 'key': ca.caKeyPem};
 
     configFile
       ..createSync(recursive: true)
-      ..writeAsStringSync(
-        YamlWriter(allowUnquotedStrings: true).write(config),
-      );
+      ..writeAsStringSync(YamlWriter(allowUnquotedStrings: true).write(config));
 
     _logger.info('Wrote CA certificate and private key to $configPath');
     _logger.info(
@@ -76,8 +71,10 @@ class const CertificateHelper._() {
 
   /// Returns `true` if [configPath] exists and contains both a CA certificate
   /// and private key.
-  static bool hasCa({String configPath = defaultConfigFile, @visibleForTesting FileSystem fs = const LocalFileSystem()}) =>
-      _readCaFromConfig(fs.file(configPath)) != null;
+  static bool hasCa({
+    String configPath = defaultConfigFile,
+    @visibleForTesting FileSystem fs = const LocalFileSystem(),
+  }) => _readCaFromConfig(fs.file(configPath)) != null;
 
   /// Installs the CA certificate from [configPath] into the OS trust store.
   ///

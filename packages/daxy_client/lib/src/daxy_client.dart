@@ -19,6 +19,7 @@ class DaxyClient({
   /// logging and display.
   final String application = '<unknown>',
   Logger? logger,
+
   /// The delay to wait before retrying a dropped connection.
   final Duration reconnectTime = const Duration(seconds: 1),
   Uri? uri,

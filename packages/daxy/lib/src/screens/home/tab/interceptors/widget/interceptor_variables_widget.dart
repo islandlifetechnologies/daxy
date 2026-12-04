@@ -22,7 +22,8 @@ class const InterceptorVariablesWidget({super.key}) extends StatefulWidget {
   State createState() => _InterceptorVariablesWidgetState();
 }
 
-class _InterceptorVariablesWidgetState() extends State<InterceptorVariablesWidget>
+class _InterceptorVariablesWidgetState()
+    extends State<InterceptorVariablesWidget>
     with SingleTickerProviderStateMixin {
   late final _animationController = AnimationController(
     duration: DaxyAnimation.standardDuration,
@@ -52,9 +53,8 @@ class _InterceptorVariablesWidgetState() extends State<InterceptorVariablesWidge
 
     _controller.text = _sessionRepository.workingInterceptor.variables.isEmpty
         ? ''
-        : YamlWriter(
-            allowUnquotedStrings: true,
-          ).write(_sessionRepository.workingInterceptor.variables);
+        : YamlWriter(allowUnquotedStrings: true)
+              .write(_sessionRepository.workingInterceptor.variables);
     _controller.addListener(_textListener);
 
     void focusListener() {

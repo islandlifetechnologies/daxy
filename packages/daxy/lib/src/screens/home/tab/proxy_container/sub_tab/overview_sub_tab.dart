@@ -19,7 +19,8 @@ class const OverviewSubTab({
   State createState() => _OverviewSubTabState();
 }
 
-class _OverviewSubTabState() extends State<OverviewSubTab>
+class _OverviewSubTabState()
+    extends State<OverviewSubTab>
     with AutomaticKeepAliveClientMixin {
   late final InterceptorRepository _interceptorRepository;
   late final DaxyService _service;
@@ -36,6 +37,7 @@ class _OverviewSubTabState() extends State<OverviewSubTab>
     _interceptorRepository = locator.interceptorRepository;
     _sessionRepository = locator.sessionRepository;
   }
+
   bool get loadingInterceptorResults => _loadingInterceptorResults;
 
   @override

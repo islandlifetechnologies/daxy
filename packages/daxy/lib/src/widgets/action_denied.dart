@@ -14,7 +14,8 @@ class const ActionDenied({
   State createState() => _ActionDeniedState();
 }
 
-class _ActionDeniedState() extends State<ActionDenied>
+class _ActionDeniedState()
+    extends State<ActionDenied>
     with SingleTickerProviderStateMixin {
   late final _animationController = AnimationController(
     duration: widget.duration,

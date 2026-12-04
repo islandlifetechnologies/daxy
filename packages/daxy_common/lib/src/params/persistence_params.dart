@@ -9,11 +9,14 @@ part 'persistence_params.g.dart';
 class const PersistenceParams({
   /// The collection that has changed.
   required final PersistCollection collection,
+
   /// The key / id for the specific document that has changed.  Omitted if the
   /// change applies to the entire collection.
   final String? key,
+
   /// The mode to inform the other side.
   required final PersistMode mode,
+
   /// The persisted value / values.
   final dynamic value,
 }) implements Jsonable {

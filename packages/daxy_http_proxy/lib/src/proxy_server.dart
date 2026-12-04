@@ -11,9 +11,11 @@ final _log = Logger('dart_proxy.server');
 /// Configuration for the [ProxyServer].
 class ProxyServerConfig({
   InternetAddress? address,
+
   /// The [CertificateAuthority] used to sign intercepted TLS certificates.
   required final CertificateAuthority ca,
   List<ProxyInterceptor>? interceptors,
+
   /// The port to listen on. Defaults to `8080`.
   final int port = 8080,
 }) {

@@ -9,9 +9,8 @@ import 'package:daxy_common/daxy_common.dart';
 /// The server pushes requests and responses to this repository (via the
 /// [DaxyService] notification routing), and the request-list widget observes it
 /// through [toStream].
-class ContainerRepository({
-  final IgnoreRepository? _ignoreRepository,
-}) extends StreamNotifier<void> {
+class ContainerRepository({final IgnoreRepository? _ignoreRepository})
+    extends StreamNotifier<void> {
   final _containers = <DaxyProxyEntryContainer>[];
 
   /// An unmodifiable view of the current conversations, ordered as received.

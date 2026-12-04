@@ -9,6 +9,7 @@ part 'test_interceptor_params.g.dart';
 class const TestInterceptorParams({
   /// The request to test interceptors against.
   required final DaxyProxyEntry request,
+
   /// The response to test interceptors against, if one is available.
   required final DaxyProxyEntry? response,
 }) implements Jsonable {

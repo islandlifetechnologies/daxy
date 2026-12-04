@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:args/args.dart';
 import 'package:daxy_http_proxy/daxy_http_proxy.dart';
 import 'package:daxy_server/daxy_server.dart';
-import 'package:daxy_server/src/model/template_context.dart';
 import 'package:io_ext/io_ext.dart';
 import 'package:logging/logging.dart';
 

@@ -9,6 +9,7 @@ part 'intercepted_params.g.dart';
 class const InterceptedParams({
   /// The id of the [ProxyInterceptor] that matched.
   required final String interceptorId,
+
   /// The id of the [DaxyProxyEntry] that was intercepted.
   required final String requestId,
 }) implements Jsonable {

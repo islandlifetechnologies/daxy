@@ -104,6 +104,7 @@ class _VariableEditorState() extends State<_VariableEditor> {
           _updateContent();
         });
   }
+
   @override
   void dispose() {
     _subscription.cancel();

@@ -6,8 +6,10 @@ import 'package:flutter/widgets.dart';
 /// Renders a bold [title] followed by its [children] in a full-width column.
 class const InterceptorSection({
   super.key,
+
   /// The heading shown above the [children].
   required final String title,
+
   /// The widgets that make up the body of the section.
   required final List<Widget> children,
 }) extends StatelessWidget {

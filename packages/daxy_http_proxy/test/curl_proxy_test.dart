@@ -94,9 +94,8 @@ void main() {
     expect(status, '200');
 
     // Body delivered to curl must be the minutes since the epoch.
-    final nowMin = Duration(
-      milliseconds: DateTime.now().millisecondsSinceEpoch,
-    ).inMinutes;
+    final nowMin = Duration(milliseconds: DateTime.now().millisecondsSinceEpoch)
+        .inMinutes;
     final minutes = int.tryParse(body);
     expect(minutes, isNotNull, reason: 'Unexpected body from curl: $body');
     expect((nowMin - minutes!).abs(), lessThanOrEqualTo(5));

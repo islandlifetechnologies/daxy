@@ -2,6 +2,8 @@
 
 ![Daxy Icon](packages/daxy/assets_src/icon.png)
 
+See the [Daxy Documentation](./documentation/README.md) for guides on expressions, protocols, and observer clients.
+
 ## Table of Contents
 
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->

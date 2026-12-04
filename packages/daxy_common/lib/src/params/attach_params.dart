@@ -9,6 +9,7 @@ part 'attach_params.g.dart';
 @JsonSerializable(explicitToJson: true)
 class AttachParams({
   String? name,
+
   /// The type of client attaching to the server.
   required final AttachType type,
 }) implements Jsonable {

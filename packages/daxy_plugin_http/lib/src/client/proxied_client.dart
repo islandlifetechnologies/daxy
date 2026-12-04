@@ -20,8 +20,10 @@ import 'package:uuid/uuid.dart';
 /// rewritten by Daxy without changing its call sites.
 class ProxiedClient({
   http.Client? baseClient,
+
   /// The application-side client that forwards requests to the Daxy server.
   required final DaxyClient _client,
+
   /// The plugin name recorded on each [DaxyProxyEntry], used by the server to
   /// attribute requests to this plugin.
   final String _plugin = 'http',
@@ -216,9 +218,8 @@ class ProxiedClient({
         // readability, text is kept as-is, and anything else is base64-encoded.
         if (contentType.startsWith('application/json')) {
           try {
-            resBody = JsonEncoder.withIndent(
-              '  ',
-            ).convert(json.decode(res.body));
+            resBody = JsonEncoder.withIndent('  ')
+                .convert(json.decode(res.body));
           } catch (_) {
             resBody = res.body;
           }

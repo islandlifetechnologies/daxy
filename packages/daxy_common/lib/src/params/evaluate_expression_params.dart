@@ -16,10 +16,13 @@ part 'evaluate_expression_params.g.dart';
 class const EvaluateExpressionParams({
   /// The expression to evaluate.
   final String? expression,
+
   /// The request from the GUI.
   final DaxyProxyEntry? request,
+
   /// The response from the GUI.
   final DaxyProxyEntry? response,
+
   /// The result from the server's evaluation of the [request].
   final dynamic result,
 }) implements Jsonable {

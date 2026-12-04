@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:daxy_common/daxy_common.dart';
 import 'package:daxy_http_proxy/daxy_http_proxy.dart' as http_proxy;
 import 'package:daxy_server/daxy_server.dart';
-import 'package:daxy_server/src/model/template_context.dart';
 import 'package:file/file.dart';
 import 'package:io_ext/io_ext.dart';
 import 'package:json_rpc_2/json_rpc_2.dart';
@@ -457,36 +456,33 @@ void main() {
       await appPeer.close();
     });
 
-    test(
-      'supports multiple headless clients alongside GUI without disconnecting GUI and broadcasts notifications to all',
-      () async {
-        final gui = await connectGui();
-        final headless1 = await connectClient(
-          name: 'headless-1',
-          type: AttachType.headless,
-        );
-        final headless2 = await connectClient(
-          name: 'headless-2',
-          type: AttachType.headless,
-        );
+    test('supports multiple headless clients alongside GUI without disconnecting GUI and broadcasts notifications to all', () async {
+      final gui = await connectGui();
+      final headless1 = await connectClient(
+        name: 'headless-1',
+        type: AttachType.headless,
+      );
+      final headless2 = await connectClient(
+        name: 'headless-2',
+        type: AttachType.headless,
+      );
 
-        expect(daxyServer.gui, isNotNull);
-        expect(daxyServer.headlessClients, hasLength(2));
+      expect(daxyServer.gui, isNotNull);
+      expect(daxyServer.headlessClients, hasLength(2));
 
-        await sendProxiedRequest(path: '/broadcast-test');
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+      await sendProxiedRequest(path: '/broadcast-test');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
 
-        for (final client in [gui, headless1, headless2]) {
-          expect(client.requests, hasLength(1));
-          expect(client.requests.first.uri.path, equals('/broadcast-test'));
-          expect(client.responses, hasLength(1));
-        }
+      for (final client in [gui, headless1, headless2]) {
+        expect(client.requests, hasLength(1));
+        expect(client.requests.first.uri.path, equals('/broadcast-test'));
+        expect(client.responses, hasLength(1));
+      }
 
-        await headless1.peer.close();
-        await headless2.peer.close();
-        await gui.peer.close();
-      },
-    );
+      await headless1.peer.close();
+      await headless2.peer.close();
+      await gui.peer.close();
+    });
 
     test(
       'requestGui returns null when only headless clients are connected',

@@ -10,10 +10,12 @@ class InterceptorResponder({
   /// expressions that are evaluated (against the current [InterceptorContext])
   /// before being applied to the request or response.
   required final Map<String, dynamic> context,
+
   /// How long to wait before emitting the response, letting the GUI observe the
   /// delay.  Defaults to no delay.
   final Duration delay = Duration.zero,
   String? id,
+
   /// Whether this responder produces a request-side or response-side result.
   required final ProxyOnType respondTo,
 }) implements Jsonable {

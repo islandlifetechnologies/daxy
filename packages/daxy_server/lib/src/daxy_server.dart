@@ -23,6 +23,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 class DaxyServer({
   required InterceptorFactory intersceptorFactory,
   Logger? logger,
+
   /// Wires the logging output.
   required final LoggingService _loggingService,
   required PersistenceFactory persistenceFactory,
@@ -442,8 +443,8 @@ class DaxyServer({
     required ProxyInterceptor? requestInterceptor,
     required DaxyProxyEntry response,
   }) async {
-    final (_, interceptedRes, resInter) =
-        await _interceptor.applyResponseInterceptor(
+    final (_, interceptedRes, resInter) = await _interceptor
+        .applyResponseInterceptor(
           request: effectiveRequest,
           response: response,
           variables: _variable.variables,
@@ -463,9 +464,8 @@ class DaxyServer({
   }
 }
 
-class _DaxyHttpProxyInterceptor(
-  final DaxyServer _server,
-) extends http_proxy.ProxyInterceptor {
+class _DaxyHttpProxyInterceptor(final DaxyServer _server)
+    extends http_proxy.ProxyInterceptor {
   final _requestStates =
       Expando<
         ({
@@ -480,8 +480,8 @@ class _DaxyHttpProxyInterceptor(
     http_proxy.ProxyRequest request,
   ) async {
     final daxyRequest = _toDaxyRequest(request);
-    final (effectiveReq, shortCircuitRes, reqInter) =
-        await _server._processRequestPhase(daxyRequest);
+    final (effectiveReq, shortCircuitRes, reqInter) = await _server
+        ._processRequestPhase(daxyRequest);
 
     if (shortCircuitRes != null) {
       return http_proxy.ProxyRequest(
@@ -544,9 +544,8 @@ class _DaxyHttpProxyInterceptor(
       final decoded = utf8.decode(bytes);
       if (contentType?.toLowerCase().startsWith('application/json') == true) {
         try {
-          return const JsonEncoder.withIndent('  ').convert(
-            json.decode(decoded),
-          );
+          return const JsonEncoder.withIndent('  ')
+              .convert(json.decode(decoded));
         } catch (_) {
           return decoded;
         }
@@ -593,10 +592,7 @@ class _DaxyHttpProxyInterceptor(
     }
 
     return DaxyProxyEntry(
-      context: {
-        'headers': headers,
-        'body': body,
-      },
+      context: {'headers': headers, 'body': body},
       method: request.method,
       plugin: 'http',
       uri: request.url,
@@ -679,4 +675,3 @@ class _DaxyHttpProxyInterceptor(
     );
   }
 }
-

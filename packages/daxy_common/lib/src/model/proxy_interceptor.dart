@@ -9,31 +9,37 @@ part 'proxy_interceptor.g.dart';
 class ProxyInterceptor({
   /// The conditions that must all be satisfied for this interceptor to match.
   required final List<InterceptorCondition> conditions,
+
   /// An optional free-form human description of what this interceptor does.
   final String? description,
+
   /// Whether this interceptor participates in matching.  Disabled interceptors
   /// are skipped by the server.
   final bool enabled = true,
   String? id,
+
   /// An optional human label shown in the GUI; when absent, [display] falls back
   /// to the [uri].
   final String? interceptorName,
+
   /// Whether this interceptor acts on the request side or the response side.
   final ProxyOnType on = ProxyOnType.request,
+
   /// The plugin this interceptor applies to, matched as a regular expression.
   required final String plugin,
+
   /// The action taken (context, delay, response side) when this interceptor
   /// matches.
   required final InterceptorResponder responder,
   DateTime? timestamp,
+
   /// The URI this interceptor applies to, matched as a regular expression.
   required final String uri,
+
   /// Transient variables this interceptor creates or modifies when it matches.
   required final Map<String, dynamic> variables,
 }) implements Comparable<ProxyInterceptor>, Jsonable {
-  this
-    : id = id ?? const Uuid().v4(),
-      timestamp = timestamp ?? clock.now();
+  this : id = id ?? const Uuid().v4(), timestamp = timestamp ?? clock.now();
 
   /// Builds a permissive interceptor that matches everything (`.*` for plugin
   /// and uri) with no conditions and an empty request-side responder.  Useful as

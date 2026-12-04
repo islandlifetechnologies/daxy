@@ -34,7 +34,8 @@ class const HomeScreen({
   State createState() => _HomeScreenState();
 }
 
-class _HomeScreenState() extends State<HomeScreen>
+class _HomeScreenState()
+    extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   late final ContainerRepository _containerRepository;
   late final IgnoreRepository _ignoreRepository;

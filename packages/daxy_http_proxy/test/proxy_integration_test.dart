@@ -87,36 +87,32 @@ void main() {
       }
     }, timeout: const Timeout(Duration(seconds: 60)));
 
-    test(
-      'HTTPS GET https://currentmillis.com/time/minutes-since-unix-epoch.php returns 200 (MITM)',
-      () async {
-        final client = buildProxyClient();
-        try {
-          final response = await client
-              .get(
-                Uri.parse(
-                  'https://currentmillis.com/time/minutes-since-unix-epoch.php',
-                ),
-              )
-              .timeout(const Duration(seconds: 30));
+    test('HTTPS GET https://currentmillis.com/time/minutes-since-unix-epoch.php returns 200 (MITM)', () async {
+      final client = buildProxyClient();
+      try {
+        final response = await client
+            .get(
+              Uri.parse(
+                'https://currentmillis.com/time/minutes-since-unix-epoch.php',
+              ),
+            )
+            .timeout(const Duration(seconds: 30));
 
-          expect(response.statusCode, equals(200));
-          final nowMin = Duration(
-            milliseconds: DateTime.now().millisecondsSinceEpoch,
-          ).inMinutes;
-          final minutes = int.parse(response.body);
-          expect((nowMin - minutes).abs(), lessThanOrEqualTo(5));
-          // Confirm the interceptor actually saw the HTTPS request.
-          expect(
-            recorder.requestUrls.map((u) => u.host),
-            contains('currentmillis.com'),
-          );
-        } finally {
-          client.close();
-        }
-      },
-      timeout: const Timeout(Duration(seconds: 60)),
-    );
+        expect(response.statusCode, equals(200));
+        final nowMin = Duration(
+          milliseconds: DateTime.now().millisecondsSinceEpoch,
+        ).inMinutes;
+        final minutes = int.parse(response.body);
+        expect((nowMin - minutes).abs(), lessThanOrEqualTo(5));
+        // Confirm the interceptor actually saw the HTTPS request.
+        expect(
+          recorder.requestUrls.map((u) => u.host),
+          contains('currentmillis.com'),
+        );
+      } finally {
+        client.close();
+      }
+    }, timeout: const Timeout(Duration(seconds: 60)));
 
     test('interceptor receives both request and response', () async {
       final client = buildProxyClient();
@@ -204,9 +200,8 @@ class _RecordingInterceptor() extends ProxyInterceptor {
   }
 }
 
-class const _BodyRewritingInterceptor(
-  final String replacement,
-) extends ProxyInterceptor {
+class const _BodyRewritingInterceptor(final String replacement)
+    extends ProxyInterceptor {
   @override
   Future<ProxyResponse> onResponse(
     ProxyRequest request,

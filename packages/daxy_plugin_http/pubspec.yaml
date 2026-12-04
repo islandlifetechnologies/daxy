@@ -1,6 +1,6 @@
 name: daxy_plugin_http
 description: 'Plugin to support the "http" package for the Daxy.'
-repository: https://github.com/islandlifetech/daxy
+repository: https://github.com/islandlifetechnologies/daxy
 
 version: 1.0.0
 
@@ -17,11 +17,5 @@ dependencies:
   uuid: ^4.6.0
 
 dev_dependencies:
-  ilt_lints: ^1.0.0+1
+  ilt_lints: ^2.3.1
   test: ^1.30.0
-
-# dependency_overrides:
-#   daxy_client:
-#     path: ../daxy_client
-#   daxy_common:
-#     path: ../daxy_common

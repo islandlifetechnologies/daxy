@@ -59,6 +59,7 @@ class const DaxyTheme._() {
   static const textHint = Color(0xFF484F58);
   static const textPrimary = Color(0xFFE6EDF3);
   static const textSecondary = Color(0xFF8B949E);
+
   /// The monospace font used for code-like content (bodies, URIs, etc.).
   static final monospace = TextStyle(
     color: DaxyTheme.textPrimary,

@@ -6,22 +6,25 @@ import 'package:daxy/src/core/repository/variable_repository.dart';
 
 /// Constructs a [ContainerRepository], handed the [RepositoryLocator] itself so
 /// the repository can look up its siblings.
-typedef ContainerFactory =
-    ContainerRepository Function(RepositoryLocator locator);
+typedef ContainerFactory = ContainerRepository Function(
+  RepositoryLocator locator,
+);
 
 /// Constructs an [IgnoreRepository], handed the [RepositoryLocator].
 typedef IgnoreFactory = IgnoreRepository Function(RepositoryLocator locator);
 
 /// Constructs an [InterceptorRepository], handed the [RepositoryLocator].
-typedef InterceptorFactory =
-    InterceptorRepository Function(RepositoryLocator locator);
+typedef InterceptorFactory = InterceptorRepository Function(
+  RepositoryLocator locator,
+);
 
 /// Constructs a [SessionRepository], handed the [RepositoryLocator].
 typedef SessionFactory = SessionRepository Function(RepositoryLocator locator);
 
 /// Constructs a [VariableRepository], handed the [RepositoryLocator].
-typedef VariableFactory =
-    VariableRepository Function(RepositoryLocator locator);
+typedef VariableFactory = VariableRepository Function(
+  RepositoryLocator locator,
+);
 
 /// The dependency-injection hub for the GUI.
 ///

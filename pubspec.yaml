@@ -11,3 +11,6 @@ workspace:
   - packages/daxy_http_proxy
   - packages/daxy_plugin_http
   - packages/daxy_server
+
+dev_dependencies:
+  ilt_lints: ^2.3.2

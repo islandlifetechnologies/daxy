@@ -385,8 +385,8 @@ class const ProxyConnection({
     );
     try {
       await _handleConnection();
-    } catch (e, stack) {
-      _log.warning('Error handling connection', e, stack);
+    } catch (e) {
+      // no-op because there's nothing that can be done anyway
     } finally {
       try {
         _clientSocket.destroy();
@@ -479,8 +479,8 @@ class const ProxyConnection({
     _RequestReadResult requestRead;
     try {
       requestRead = await _readRequestBytes(_clientSocket);
-    } catch (e, stack) {
-      _log.warning('Failed to read initial request headers', e, stack);
+    } catch (e) {
+      // no-op, can't do anything anyway
       return;
     }
 
@@ -594,8 +594,8 @@ class const ProxyConnection({
         proxyResp: proxyResp,
         req: req,
       );
-    } catch (e, stack) {
-      _log.warning('Upstream error for ${intercepted.url}', e, stack);
+    } catch (e) {
+      _log.warning('Upstream error for ${intercepted.url}', e);
       try {
         req.response.statusCode = HttpStatus.badGateway;
         await req.response.close();
@@ -680,8 +680,10 @@ class const ProxyConnection({
         statusCode: proxyResp.statusCode,
       );
       await _clientSocket.flush();
-    } catch (e, stack) {
-      _log.warning('Error proxying HTTP', e, stack);
+    } catch (e) {
+      _log.warning(
+        'Error proxying HTTP -- ${intercepted.method} ${intercepted.url}',
+      );
       if (!responseWritten) {
         try {
           _clientSocket.write(
@@ -726,8 +728,12 @@ class const ProxyConnection({
     // Handle asynchronous write errors on both sockets' `done` futures (e.g.
     // ECONNRESET when the client disconnects mid-response), which otherwise
     // surface as unhandled errors without a stack trace and crash the process.
-    unawaited(tlsClient.done.then((_) => shutdown(), onError: (_) => shutdown()));
-    unawaited(loopSocket.done.then((_) => shutdown(), onError: (_) => shutdown()));
+    unawaited(
+      tlsClient.done.then((_) => shutdown(), onError: (_) => shutdown()),
+    );
+    unawaited(
+      loopSocket.done.then((_) => shutdown(), onError: (_) => shutdown()),
+    );
 
     // Client → HttpServer: decrypted request bytes.
     tlsClient.listen(

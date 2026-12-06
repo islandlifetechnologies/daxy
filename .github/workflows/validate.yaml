@@ -63,8 +63,8 @@ jobs:
 
       - uses: islandlifetechnologies/gh_tools@v1
 
-      - name: Setup Dart
-        uses: dart-lang/setup-dart@v1
+      - name: Setup Flutter SDK
+        uses: flutter-actions/setup-flutter@v5
 
       - name: Validate ${{ matrix.package }}
         shell: bash

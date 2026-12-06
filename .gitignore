@@ -13,10 +13,9 @@ coverage/
 coverage_badge.svg
 test/.test_coverage.dart
 output/
-*.g.dart
-*.freezed.dart
 *.bak
 pubspec_overrides.yaml
+config.yaml
 
 # IntelliJ related
 *.iml

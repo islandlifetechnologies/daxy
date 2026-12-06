@@ -124,6 +124,14 @@ ca:
     -----BEGIN PRIVATE KEY-----
     ...
     -----END PRIVATE KEY-----
+ignore:
+  - ^https://analytics\.example\.com/
+  - url: ^https://api\.example\.com/health$
+    method: GET
+record:
+  - ^https://api\.example\.com/
+  - url: ^https://auth\.example\.com/
+    method: POST|PUT
 ```
 
 - `ip`: Address reported in startup logs (the WebSocket server binds to `0.0.0.0`).
@@ -131,6 +139,8 @@ ca:
 - `port`: WebSocket server port (default `5433`).
 - `proxyPort`: HTTP/HTTPS proxy port (default `8888`).
 - `ca`: PEM-encoded `cert` and `key` used by the HTTPS proxy.
+- `ignore`: Optional list of filter rules (`RequestFilterRule`) for requests that should not be logged or sent to attached GUI/headless clients (interceptors still run). Each rule can be a URL `RegExp` string or a map with `url` (`RegExp`) and/or `method` (case-insensitive `RegExp`).
+- `record`: Optional allowlist of filter rules (`RequestFilterRule`) using the same format as `ignore`. When non-empty, only requests matching at least one `record` rule (and not matched by `ignore`) are logged and sent to attached clients.
 
 ---
 

@@ -624,5 +624,133 @@ void main() {
       );
       expect(paths3, equals(['/api/public']));
     });
+
+    test('ignored requests still run interceptors and application onExecute without notifying GUI or headless', () async {
+      final server = DaxyServer(
+        intersceptorFactory: () => interceptorRepo,
+        loggingService: LoggingService(level: Level.OFF),
+        persistenceFactory: ({required PersistenceChanged onChanged}) =>
+            PersistenceRepository(onChanged: onChanged, root: tempDir),
+        variableFactory: () => variableRepo,
+      );
+      final ws = await server.serve(
+        address: InternetAddress.loopbackIPv4,
+        ca: ca,
+        ignore: [RequestFilterRule(url: r'/ignored$')],
+        port: 0,
+        proxyPort: 0,
+      );
+
+      // Add a response interceptor that modifies the response body.
+      final interceptor = ProxyInterceptor(
+        conditions: [],
+        enabled: true,
+        id: 'ignored-test-interceptor',
+        interceptorName: 'Modify Ignored Response',
+        on: ProxyOnType.response,
+        plugin: 'http',
+        responder: InterceptorResponder(
+          context: {'status': 200, 'body': 'intercepted-body'},
+          respondTo: ProxyOnType.response,
+        ),
+        uri: r'.*/ignored$',
+        variables: {},
+      );
+      await PersistenceRepository(onChanged: (_, _) {}, root: tempDir).write(
+        collection: PersistCollection.interceptor,
+        id: interceptor.id,
+        value: interceptor.toJson(),
+      );
+      interceptorRepo.reload({interceptor.id: interceptor.toJson()});
+
+      // Connect GUI client.
+      final guiChannel = IOWebSocketChannel.connect(
+        'ws://localhost:${ws.port}',
+      );
+      final guiPeer = Peer(guiChannel.cast<String>());
+      final guiNotifications = <String>[];
+      RpcNotification.onRequest.listen(
+        guiPeer,
+        (_) => guiNotifications.add('onRequest'),
+      );
+      RpcNotification.onResponse.listen(
+        guiPeer,
+        (_) => guiNotifications.add('onResponse'),
+      );
+      RpcNotification.intercepted.listen(
+        guiPeer,
+        (_) => guiNotifications.add('intercepted'),
+      );
+      unawaited(guiPeer.listen());
+      await RpcMethod.attach.send(
+        guiPeer,
+        AttachParams(name: 'gui', type: AttachType.gui),
+      );
+
+      // Connect headless client.
+      final headlessChannel = IOWebSocketChannel.connect(
+        'ws://localhost:${ws.port}',
+      );
+      final headlessPeer = Peer(headlessChannel.cast<String>());
+      final headlessNotifications = <String>[];
+      RpcNotification.onRequest.listen(
+        headlessPeer,
+        (_) => headlessNotifications.add('onRequest'),
+      );
+      RpcNotification.onResponse.listen(
+        headlessPeer,
+        (_) => headlessNotifications.add('onResponse'),
+      );
+      RpcNotification.intercepted.listen(
+        headlessPeer,
+        (_) => headlessNotifications.add('intercepted'),
+      );
+      unawaited(headlessPeer.listen());
+      await RpcMethod.attach.send(
+        headlessPeer,
+        AttachParams(name: 'headless', type: AttachType.headless),
+      );
+
+      // Connect application client.
+      final appChannel = IOWebSocketChannel.connect(
+        'ws://localhost:${ws.port}',
+      );
+      final appPeer = Peer(appChannel.cast<String>());
+      var onExecuteCalled = 0;
+      RpcMethod.onExecute.listen(appPeer, (params) async {
+        onExecuteCalled++;
+        return params.request.copyWith(
+          context: {'status': 200, 'body': 'app-body'},
+        );
+      });
+      unawaited(appPeer.listen());
+      await RpcMethod.attach.send(
+        appPeer,
+        AttachParams(name: 'app', type: AttachType.application),
+      );
+
+      final entry = DaxyProxyEntry(
+        context: {'headers': <String, String>{}},
+        method: 'GET',
+        plugin: 'http',
+        uri: Uri.parse('https://example.com/ignored'),
+      );
+      final result = await RpcMethod.proxy.send(
+        appPeer,
+        ProxyParams(request: entry),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(onExecuteCalled, 1);
+      expect(result.context['body'], 'intercepted-body');
+      expect(guiNotifications, isEmpty);
+      expect(headlessNotifications, isEmpty);
+
+      await appPeer.close();
+      await headlessPeer.close();
+      await guiPeer.close();
+      server.dispose();
+    });
   });
 }

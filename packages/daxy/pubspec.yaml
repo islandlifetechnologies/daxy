@@ -2,7 +2,7 @@ name: daxy
 description: A pluggable debugging proxy written in Flutter to help debug external events within a Flutter application.
 repository: https://github.com/islandlifetechnologies/daxy
 
-version: 2.0.0
+version: 1.0.0
 
 environment:
   sdk: ^3.13.0

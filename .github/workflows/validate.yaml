@@ -72,8 +72,8 @@ jobs:
           set -e
 
           dart_pre_commit --step=pub-get --path="packages/${{ matrix.package }}"
-          dart_pre_commit --step=build-runner --path="packages/${{ matrix.package }}"
           dart_pre_commit --step=format-fail --path="packages/${{ matrix.package }}"
+          dart_pre_commit --step=build-runner --path="packages/${{ matrix.package }}"
           dart_pre_commit --step=analyze --path="packages/${{ matrix.package }}"
           dart_pre_commit --step=test --path="packages/${{ matrix.package }}"
           dart_pre_commit --step=changelog-version --path="packages/${{ matrix.package }}"

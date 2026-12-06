@@ -173,95 +173,95 @@ class DaxyServer({
         .map(IOWebSocketChannel.new);
     connectedChannels.listen(
       (WebSocketChannel socket) async {
-      final peer = Peer(socket.cast<String>());
+        final peer = Peer(socket.cast<String>());
 
-      // Set once an application or GUI is attached; invoked when that peer closes.
-      void Function()? onDisconnect;
-      RpcMethod.attach.listen(peer, (params) async {
-        _logger.info(
-          '${params.type.name.toUpperCase()} connected: ${params.name}',
-        );
+        // Set once an application or GUI is attached; invoked when that peer closes.
+        void Function()? onDisconnect;
+        RpcMethod.attach.listen(peer, (params) async {
+          _logger.info(
+            '${params.type.name.toUpperCase()} connected: ${params.name}',
+          );
 
-        // Attaching a client of a type replaces (and disposes) any previously
-        // attached client of the same type.
-        switch (params.type) {
-          case AttachType.application:
-            _application?.dispose();
-            late final DaxyApplication application;
-            application = DaxyApplication(
-              onRequest: _onRequest,
-              peer: peer,
-              server: this,
-            );
-            onDisconnect = () {
-              if (_application == application) {
-                _logger.info('Application disconnected');
-                _application = null;
+          // Attaching a client of a type replaces (and disposes) any previously
+          // attached client of the same type.
+          switch (params.type) {
+            case AttachType.application:
+              _application?.dispose();
+              late final DaxyApplication application;
+              application = DaxyApplication(
+                onRequest: _onRequest,
+                peer: peer,
+                server: this,
+              );
+              onDisconnect = () {
+                if (_application == application) {
+                  _logger.info('Application disconnected');
+                  _application = null;
+                }
+              };
+              _application = application;
+              application.initialize();
+              break;
+            case AttachType.gui:
+              _gui?.dispose();
+              _gui = null;
+              late final DaxyGui gui;
+              gui = DaxyGui(
+                interceptorRepository: _interceptor,
+                peer: peer,
+                persistenceRepository: _persistence,
+                variableRepository: _variable,
+              );
+              _gui = gui;
+              onDisconnect = () {
+                if (_gui == gui) {
+                  _logger.info('GUI disconnected');
+                  _gui = null;
+                }
+              };
+
+              gui.initialize();
+
+              // Replay every persisted collection to the newly attached GUI so its
+              // state matches what is on disk.
+              for (final collection in PersistCollection.values) {
+                await _persistence.readAll(collection: collection);
               }
-            };
-            _application = application;
-            application.initialize();
-            break;
-          case AttachType.gui:
-            _gui?.dispose();
-            _gui = null;
-            late final DaxyGui gui;
-            gui = DaxyGui(
-              interceptorRepository: _interceptor,
-              peer: peer,
-              persistenceRepository: _persistence,
-              variableRepository: _variable,
-            );
-            _gui = gui;
-            onDisconnect = () {
-              if (_gui == gui) {
-                _logger.info('GUI disconnected');
-                _gui = null;
+              break;
+            case AttachType.headless:
+              final headless = DaxyHeadless(peer: peer);
+              _headlessClients.add(headless);
+              onDisconnect = () {
+                if (_headlessClients.remove(headless)) {
+                  _logger.info('Headless client disconnected');
+                }
+              };
+
+              headless.initialize();
+
+              for (final collection in PersistCollection.values) {
+                await _persistence.readAll(collection: collection);
               }
-            };
+              break;
+          }
+          return params;
+        });
 
-            gui.initialize();
-
-            // Replay every persisted collection to the newly attached GUI so its
-            // state matches what is on disk.
-            for (final collection in PersistCollection.values) {
-              await _persistence.readAll(collection: collection);
-            }
-            break;
-          case AttachType.headless:
-            final headless = DaxyHeadless(peer: peer);
-            _headlessClients.add(headless);
-            onDisconnect = () {
-              if (_headlessClients.remove(headless)) {
-                _logger.info('Headless client disconnected');
-              }
-            };
-
-            headless.initialize();
-
-            for (final collection in PersistCollection.values) {
-              await _persistence.readAll(collection: collection);
-            }
-            break;
+        // Wait for this peer's connection to close, then run its disconnect hook.
+        try {
+          await peer.listen();
+        } catch (e, stack) {
+          _logger.warning('Peer connection error', e, stack);
+        } finally {
+          if (onDisconnect != null) {
+            onDisconnect!();
+          }
         }
-        return params;
-      });
-
-      // Wait for this peer's connection to close, then run its disconnect hook.
-      try {
-        await peer.listen();
-      } catch (e, stack) {
-        _logger.warning('Peer connection error', e, stack);
-      } finally {
-        if (onDisconnect != null) {
-          onDisconnect!();
-        }
-      }
-    },
-    onError: (Object e, StackTrace s) {
-      _logger.warning('WebSocket server error', e, s);
-    },
-  );
+      },
+      onError: (Object e, StackTrace s) {
+        _logger.warning('WebSocket server error', e, s);
+      },
+    );
     _server = server;
 
     return server;

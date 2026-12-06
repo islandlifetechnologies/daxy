@@ -515,117 +515,114 @@ void main() {
       },
     );
 
-    test(
-      'ignore and record filter logging and client notifications with ignore taking precedence',
-      () async {
-        Future<List<String>> runScenario({
-          required Future<void> Function(
-            Future<({int statusCode, HttpHeaders headers, String body})>
-            Function({String method, required String path})
-            send,
-          )
-          exercise,
-          List<RequestFilterRule>? ignore,
-          List<RequestFilterRule>? record,
+    test('ignore and record filter logging and client notifications with ignore taking precedence', () async {
+      Future<List<String>> runScenario({
+        required Future<void> Function(
+          Future<({int statusCode, HttpHeaders headers, String body})>
+          Function({String method, required String path})
+          send,
+        )
+        exercise,
+        List<RequestFilterRule>? ignore,
+        List<RequestFilterRule>? record,
+      }) async {
+        final server = DaxyServer(
+          intersceptorFactory: () => interceptorRepo,
+          loggingService: LoggingService(level: Level.OFF),
+          persistenceFactory: ({required PersistenceChanged onChanged}) =>
+              PersistenceRepository(onChanged: onChanged, root: tempDir),
+          variableFactory: () => variableRepo,
+        );
+        final ws = await server.serve(
+          address: InternetAddress.loopbackIPv4,
+          ca: ca,
+          ignore: ignore,
+          port: 0,
+          proxyPort: 0,
+          record: record,
+        );
+
+        final channel = IOWebSocketChannel.connect('ws://localhost:${ws.port}');
+        final peer = Peer(channel.cast<String>());
+        final recordedPaths = <String>[];
+        peer.registerMethod(RpcNotification.onRequest.name, (Parameters p) {
+          final entry = DaxyProxyEntry.fromJson(
+            p.asMap.cast<String, dynamic>(),
+          );
+          recordedPaths.add(entry.uri.path);
+        });
+        unawaited(peer.listen());
+        await RpcMethod.attach.send(
+          peer,
+          AttachParams(name: 'filter-gui', type: AttachType.gui),
+        );
+
+        Future<({int statusCode, HttpHeaders headers, String body})> send({
+          String method = 'GET',
+          required String path,
         }) async {
-          final server = DaxyServer(
-            intersceptorFactory: () => interceptorRepo,
-            loggingService: LoggingService(level: Level.OFF),
-            persistenceFactory: ({required PersistenceChanged onChanged}) =>
-                PersistenceRepository(onChanged: onChanged, root: tempDir),
-            variableFactory: () => variableRepo,
-          );
-          final ws = await server.serve(
-            address: InternetAddress.loopbackIPv4,
-            ca: ca,
-            ignore: ignore,
-            port: 0,
-            proxyPort: 0,
-            record: record,
-          );
-
-          final channel = IOWebSocketChannel.connect('ws://localhost:${ws.port}');
-          final peer = Peer(channel.cast<String>());
-          final recordedPaths = <String>[];
-          peer.registerMethod(RpcNotification.onRequest.name, (Parameters p) {
-            final entry = DaxyProxyEntry.fromJson(
-              p.asMap.cast<String, dynamic>(),
+          final proxyPort = server.proxyServer!.port!;
+          final client = HttpClient()
+            ..findProxy = ((_) => 'PROXY localhost:$proxyPort');
+          try {
+            final uri = Uri.parse('http://localhost:${upstream.port}$path');
+            final req = await client.openUrl(method, uri);
+            final resp = await req.close();
+            final body = await utf8.decodeStream(resp);
+            return (
+              statusCode: resp.statusCode,
+              headers: resp.headers,
+              body: body,
             );
-            recordedPaths.add(entry.uri.path);
-          });
-          unawaited(peer.listen());
-          await RpcMethod.attach.send(
-            peer,
-            AttachParams(name: 'filter-gui', type: AttachType.gui),
-          );
-
-          Future<({int statusCode, HttpHeaders headers, String body})> send({
-            String method = 'GET',
-            required String path,
-          }) async {
-            final proxyPort = server.proxyServer!.port!;
-            final client = HttpClient()
-              ..findProxy = ((_) => 'PROXY localhost:$proxyPort');
-            try {
-              final uri = Uri.parse('http://localhost:${upstream.port}$path');
-              final req = await client.openUrl(method, uri);
-              final resp = await req.close();
-              final body = await utf8.decodeStream(resp);
-              return (
-                statusCode: resp.statusCode,
-                headers: resp.headers,
-                body: body,
-              );
-            } finally {
-              client.close(force: true);
-            }
+          } finally {
+            client.close(force: true);
           }
-
-          await exercise(send);
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-
-          await peer.close();
-          server.dispose();
-          return recordedPaths;
         }
 
-        // 1. ignore only: matching requests are suppressed, others recorded.
-        final paths1 = await runScenario(
-          exercise: (send) async {
-            await send(path: '/ignored');
-            await send(method: 'DELETE', path: '/items/1');
-            await send(method: 'GET', path: '/items/1');
-          },
-          ignore: [
-            RequestFilterRule(url: r'/ignored$'),
-            RequestFilterRule(method: 'DELETE', url: r'/items'),
-          ],
-        );
-        expect(paths1, equals(['/items/1']));
+        await exercise(send);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
 
-        // 2. record only: only matching requests are recorded.
-        final paths2 = await runScenario(
-          exercise: (send) async {
-            await send(method: 'GET', path: '/api/users');
-            await send(method: 'POST', path: '/other');
-            await send(method: 'POST', path: '/api/users');
-          },
-          record: [RequestFilterRule(method: 'POST', url: r'/api/')],
-        );
-        expect(paths2, equals(['/api/users']));
+        await peer.close();
+        server.dispose();
+        return recordedPaths;
+      }
 
-        // 3. both ignore and record: ignore wins when both match.
-        final paths3 = await runScenario(
-          exercise: (send) async {
-            await send(path: '/api/secret');
-            await send(path: '/api/public');
-            await send(path: '/other');
-          },
-          ignore: [RequestFilterRule(url: r'/api/secret')],
-          record: [RequestFilterRule(url: r'/api/')],
-        );
-        expect(paths3, equals(['/api/public']));
-      },
-    );
+      // 1. ignore only: matching requests are suppressed, others recorded.
+      final paths1 = await runScenario(
+        exercise: (send) async {
+          await send(path: '/ignored');
+          await send(method: 'DELETE', path: '/items/1');
+          await send(method: 'GET', path: '/items/1');
+        },
+        ignore: [
+          RequestFilterRule(url: r'/ignored$'),
+          RequestFilterRule(method: 'DELETE', url: r'/items'),
+        ],
+      );
+      expect(paths1, equals(['/items/1']));
+
+      // 2. record only: only matching requests are recorded.
+      final paths2 = await runScenario(
+        exercise: (send) async {
+          await send(method: 'GET', path: '/api/users');
+          await send(method: 'POST', path: '/other');
+          await send(method: 'POST', path: '/api/users');
+        },
+        record: [RequestFilterRule(method: 'POST', url: r'/api/')],
+      );
+      expect(paths2, equals(['/api/users']));
+
+      // 3. both ignore and record: ignore wins when both match.
+      final paths3 = await runScenario(
+        exercise: (send) async {
+          await send(path: '/api/secret');
+          await send(path: '/api/public');
+          await send(path: '/other');
+        },
+        ignore: [RequestFilterRule(url: r'/api/secret')],
+        record: [RequestFilterRule(url: r'/api/')],
+      );
+      expect(paths3, equals(['/api/public']));
+    });
   });
 }

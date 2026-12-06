@@ -196,11 +196,7 @@ void main() {
         });
 
         final anyServer = ProxyServer(
-          ProxyServerConfig(
-            address: InternetAddress.anyIPv4,
-            ca: ca,
-            port: 0,
-          ),
+          ProxyServerConfig(address: InternetAddress.anyIPv4, ca: ca, port: 0),
         );
         await anyServer.start();
         addTearDown(() async {

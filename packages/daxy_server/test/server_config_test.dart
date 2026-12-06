@@ -279,10 +279,7 @@ void main() {
         isTrue,
       );
       expect(
-        config.record![1].matches(
-          method: 'GET',
-          url: 'http://localhost/items',
-        ),
+        config.record![1].matches(method: 'GET', url: 'http://localhost/items'),
         isFalse,
       );
     });

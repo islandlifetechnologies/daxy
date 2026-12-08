@@ -2,7 +2,7 @@ name: daxy_server
 description: "Code to manage the websocket server for the Daxy."
 repository: https://github.com/islandlifetechnologies/daxy
 
-version: 1.0.0
+version: 1.1.0
 
 environment:
   sdk: ^3.13.0

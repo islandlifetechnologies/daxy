@@ -752,5 +752,105 @@ void main() {
       await guiPeer.close();
       server.dispose();
     });
+
+    test(
+      'queries headless client for interceptor response without persisting it',
+      () async {
+        final server = DaxyServer(
+          intersceptorFactory: () => interceptorRepo,
+          loggingService: LoggingService(level: Level.OFF),
+          persistenceFactory: ({required PersistenceChanged onChanged}) =>
+              PersistenceRepository(onChanged: onChanged, root: tempDir),
+          variableFactory: () => variableRepo,
+        );
+        final ws = await server.serve(
+          address: InternetAddress.loopbackIPv4,
+          ca: ca,
+          port: 0,
+          proxyPort: 0,
+        );
+
+        final headlessChannel = IOWebSocketChannel.connect(
+          'ws://localhost:${ws.port}',
+        );
+        final headlessPeer = Peer(headlessChannel.cast<String>());
+        final interceptedNotifications = <InterceptedParams>[];
+        RpcNotification.intercepted.listen(
+          headlessPeer,
+          interceptedNotifications.add,
+        );
+        RpcMethod.onIntercept.listen(headlessPeer, (params) async {
+          if (params.response == null && params.request.uri.path == '/mock') {
+            return InterceptResponse(
+              interceptor: ProxyInterceptor(
+                conditions: [],
+                id: 'ephemeral-headless-interceptor',
+                on: ProxyOnType.request,
+                plugin: 'http',
+                responder: InterceptorResponder(
+                  context: {
+                    'body': '{"from":"headless"}',
+                    'headers': {'content-type': 'application/json'},
+                    'status': 299,
+                  },
+                  respondTo: ProxyOnType.response,
+                ),
+                uri: '.*',
+                variables: {},
+              ),
+            );
+          }
+          return const InterceptResponse.notIntercepted();
+        });
+        unawaited(headlessPeer.listen());
+        await RpcMethod.attach.send(
+          headlessPeer,
+          AttachParams(name: 'interceptor-headless', type: AttachType.headless),
+        );
+
+        final proxyPort = server.proxyServer!.port!;
+        final client = HttpClient()
+          ..findProxy = ((_) => 'PROXY localhost:$proxyPort');
+        try {
+          // 1. Intercepted by headless client without contacting upstream.
+          final mockReq = await client.openUrl(
+            'GET',
+            Uri.parse('http://localhost:${upstream.port}/mock'),
+          );
+          final mockResp = await mockReq.close();
+          final mockBody = await utf8.decodeStream(mockResp);
+          expect(mockResp.statusCode, 299);
+          expect(mockBody, '{"from":"headless"}');
+          expect(upstreamHits, 0);
+
+          // 2. Not intercepted by headless client -> forwarded to upstream.
+          final passReq = await client.openUrl(
+            'GET',
+            Uri.parse('http://localhost:${upstream.port}/pass'),
+          );
+          final passResp = await passReq.close();
+          await utf8.decodeStream(passResp);
+          expect(passResp.statusCode, 200);
+          expect(upstreamHits, 1);
+        } finally {
+          client.close(force: true);
+        }
+
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        // Verify the headless interceptor was NOT persisted on the server.
+        expect(interceptorRepo.interceptors, isEmpty);
+        final persistedDir = tempDir.childDirectory('interceptor');
+        if (persistedDir.existsSync()) {
+          expect(persistedDir.listSync(), isEmpty);
+        }
+        expect(interceptedNotifications.map((e) => e.interceptorId), [
+          'ephemeral-headless-interceptor',
+        ]);
+
+        await headlessPeer.close();
+        server.dispose();
+      },
+    );
   });
 }

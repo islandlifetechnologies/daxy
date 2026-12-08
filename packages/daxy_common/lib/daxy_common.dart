@@ -14,6 +14,7 @@
 //    evaluation, transient variables, and interceptor test results).
 //  * **RPC** -- the RpcMethod / RpcNotification definitions, plus the enums that
 //    describe persistence collections, error codes, and variable kinds.
+export 'src/client/daxy_headless_client.dart';
 export 'src/model/daxy_proxy_entry.dart';
 export 'src/model/interceptor_condition.dart';
 export 'src/model/interceptor_context.dart';
@@ -24,6 +25,7 @@ export 'src/model/proxy_on_type.dart';
 // -- RPC payloads (params) carried between the Daxy processes.
 export 'src/params/attach_params.dart';
 export 'src/params/evaluate_expression_params.dart';
+export 'src/params/intercept_params.dart';
 export 'src/params/intercepted_params.dart';
 export 'src/params/persistence_params.dart';
 export 'src/params/proxy_params.dart';

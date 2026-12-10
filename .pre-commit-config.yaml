@@ -8,24 +8,30 @@ repos:
       - id: all
         name: daxy
         args: ["--path=packages/daxy"]
+        files: ^packages/daxy/((.*/)?pubspec[^/]*|.*\.dart)$
         priority: 2
       - id: all
         name: daxy_client
         args: ["--path=packages/daxy_client"]
+        files: ^packages/daxy_client/((.*/)?pubspec[^/]*|.*\.dart)$
         priority: 2
       - id: all
         name: daxy_common
         args: ["--path=packages/daxy_common"]
+        files: ^packages/daxy_common/((.*/)?pubspec[^/]*|.*\.dart)$
         priority: 2
       - id: all
         name: daxy_http_proxy
         args: ["--path=packages/daxy_http_proxy"]
+        files: ^packages/daxy_http_proxy/((.*/)?pubspec[^/]*|.*\.dart)$
         priority: 2
       - id: all
         name: daxy_plugin_http
         args: ["--path=packages/daxy_plugin_http"]
+        files: ^packages/daxy_plugin_http/((.*/)?pubspec[^/]*|.*\.dart)$
         priority: 2
       - id: all
         name: daxy_server
         args: ["--path=packages/daxy_server"]
+        files: ^packages/daxy_server/((.*/)?pubspec[^/]*|.*\.dart)$
         priority: 2

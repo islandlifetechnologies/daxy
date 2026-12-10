@@ -43,6 +43,16 @@ class RpcMethod<X extends Jsonable, Y extends Jsonable>._({
     onReturn: (obj) => DaxyProxyEntry.fromJson(obj as Map<String, dynamic>),
   );
 
+  /// Call back from the server to a headless client asking whether it wants to
+  /// intercept a request or response.  Returning an [InterceptResponse] with
+  /// a `null` interceptor means "not intercepted".
+  static final onIntercept = RpcMethod._(
+    name: 'onIntercept',
+    onReceived: (map) =>
+        InterceptParams.fromJson(Map<String, dynamic>.from(map)),
+    onReturn: (obj) => InterceptResponse.fromJson(obj as Map<String, dynamic>),
+  );
+
   /// Call from the Daxy GUI client to the server to inform the server to update
   /// the persisted data.
   static final persist = RpcMethod._(

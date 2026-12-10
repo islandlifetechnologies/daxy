@@ -9,7 +9,7 @@ part of 'pubspec.dart';
 const _$kPubspec = (
   name: "daxy_http_proxy",
   description: "A Dart based HTTP/HTTPS intercepting proxy.",
-  version: "1.0.0",
+  version: "1.0.1",
   repository: "https://github.com/islandlifetechnologies/daxy",
   environment: (sdk: "^3.13.0"),
   resolution: "workspace",

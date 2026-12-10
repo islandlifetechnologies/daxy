@@ -457,14 +457,16 @@ class const ProxyConnection({
     _log.fine('MITM tunnel open: client↔proxy↔$host:$port');
 
     // Spin up an HTTP server on the decrypted client stream.
-    final clientHttpServer = await _streamToHttpServer(tlsClient);
-    final httpClient = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 30)
-      ..autoUncompress = false
-      ..badCertificateCallback = (_, _, _) => true;
-
+    ({HttpServer httpServer, ServerSocket loopback})? tunnel;
+    HttpClient? httpClient;
     try {
-      await for (final req in clientHttpServer) {
+      tunnel = await _streamToHttpServer(tlsClient);
+      httpClient = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 30)
+        ..autoUncompress = false
+        ..badCertificateCallback = (_, _, _) => true;
+
+      await for (final req in tunnel.httpServer) {
         await _handleInterceptedRequest(
           host: host,
           httpClient: httpClient,
@@ -474,8 +476,11 @@ class const ProxyConnection({
         );
       }
     } finally {
-      unawaited(clientHttpServer.close().catchError((_) {}));
-      httpClient.close(force: true);
+      if (tunnel != null) {
+        await tunnel.httpServer.close(force: true).catchError((_) {});
+        await tunnel.loopback.close().catchError((_) => tunnel!.loopback);
+      }
+      httpClient?.close(force: true);
       tlsClient.destroy();
     }
   }
@@ -561,17 +566,15 @@ class const ProxyConnection({
       return;
     }
 
+    HttpClientRequest? upReq;
     try {
-      final upReq = await httpClient.openUrl(
-        intercepted.method,
-        intercepted.url,
-      );
+      upReq = await httpClient.openUrl(intercepted.method, intercepted.url);
 
       intercepted.headers.forEach((name, values) {
         if (!_hopByHopHeaders.contains(name.toLowerCase())) {
           for (final v in values) {
             try {
-              upReq.headers.add(name, v);
+              upReq!.headers.add(name, v);
             } catch (_) {}
           }
         }
@@ -591,6 +594,7 @@ class const ProxyConnection({
       }
 
       final upResp = await upReq.close();
+      upReq = null;
       final proxyResp = await _applyResponseInterceptors(
         intercepted,
         await _decodedResponse(upResp, silent: intercepted.silent),
@@ -606,6 +610,7 @@ class const ProxyConnection({
         req: req,
       );
     } catch (e) {
+      upReq?.abort();
       if (!intercepted.silent) {
         _log.warning('Upstream error for ${intercepted.url}', e);
       }
@@ -658,13 +663,14 @@ class const ProxyConnection({
       ..autoUncompress = false;
 
     var responseWritten = false;
+    HttpClientRequest? upReq;
     try {
-      final upReq = await client.openUrl(intercepted.method, intercepted.url);
+      upReq = await client.openUrl(intercepted.method, intercepted.url);
       intercepted.headers.forEach((name, values) {
         if (!_hopByHopHeaders.contains(name.toLowerCase())) {
           for (final v in values) {
             try {
-              upReq.headers.add(name, v);
+              upReq!.headers.add(name, v);
             } catch (_) {}
           }
         }
@@ -680,6 +686,7 @@ class const ProxyConnection({
       }
 
       final upResp = await upReq.close();
+      upReq = null;
       final proxyResp = await _applyResponseInterceptors(
         intercepted,
         await _decodedResponse(upResp, silent: intercepted.silent),
@@ -694,6 +701,7 @@ class const ProxyConnection({
       );
       await _clientSocket.flush();
     } catch (e) {
+      upReq?.abort();
       if (!intercepted.silent) {
         _log.warning(
           'Error proxying HTTP -- ${intercepted.method} ${intercepted.url}',
@@ -720,22 +728,33 @@ class const ProxyConnection({
   /// writes back (responses) is forwarded to [tlsClient] to be re-encrypted.
   /// When either side finishes, the server is closed so the caller's
   /// `await for` loop over it terminates.
-  Future<HttpServer> _streamToHttpServer(SecureSocket tlsClient) async {
+  Future<({HttpServer httpServer, ServerSocket loopback})> _streamToHttpServer(
+    SecureSocket tlsClient,
+  ) async {
     // Open a loopback server socket to act as the "server" side.
     final loopback = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final httpServer = HttpServer.listenOn(loopback);
 
     // Open a client connection to the loopback server.
-    final loopSocket = await Socket.connect(
-      InternetAddress.loopbackIPv4,
-      loopback.port,
-    );
+    final Socket loopSocket;
+    try {
+      loopSocket = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        loopback.port,
+      );
+    } catch (_) {
+      await httpServer.close(force: true).catchError((_) {});
+      await loopback.close().catchError((_) => loopback);
+      tlsClient.destroy();
+      rethrow;
+    }
 
     var closed = false;
     void shutdown() {
       if (closed) return;
       closed = true;
       unawaited(httpServer.close(force: true).catchError((_) {}));
+      unawaited(loopback.close().catchError((_) => loopback));
       loopSocket.destroy();
       tlsClient.destroy();
     }
@@ -752,19 +771,33 @@ class const ProxyConnection({
 
     // Client → HttpServer: decrypted request bytes.
     tlsClient.listen(
-      loopSocket.add,
+      (data) {
+        if (closed) return;
+        try {
+          loopSocket.add(data);
+        } catch (_) {
+          shutdown();
+        }
+      },
       cancelOnError: true,
       onDone: () {
         // Half-close so in-flight responses can still be delivered; the
         // HttpServer closes its side once idle, which triggers shutdown().
-        loopSocket.close().catchError((_) => shutdown());
+        unawaited(loopSocket.close().catchError((_) => shutdown()));
       },
       onError: (Object _) => shutdown(),
     );
 
     // HttpServer → client: response bytes, re-encrypted by the TLS socket.
     loopSocket.listen(
-      tlsClient.add,
+      (data) {
+        if (closed) return;
+        try {
+          tlsClient.add(data);
+        } catch (_) {
+          shutdown();
+        }
+      },
       cancelOnError: true,
       onDone: () async {
         try {
@@ -775,7 +808,7 @@ class const ProxyConnection({
       onError: (Object _) => shutdown(),
     );
 
-    return httpServer;
+    return (httpServer: httpServer, loopback: loopback);
   }
 }
 

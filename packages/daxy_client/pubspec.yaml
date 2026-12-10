@@ -2,7 +2,7 @@ name: daxy_client
 description: "Common code used by all Daxy packages"
 repository: https://github.com/islandlifetechnologies/daxy
 
-version: 1.0.0
+version: 1.0.1
 
 environment:
   sdk: ^3.13.0

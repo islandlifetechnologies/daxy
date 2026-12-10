@@ -2,7 +2,7 @@ name: daxy_plugin_http
 description: 'Plugin to support the "http" package for the Daxy.'
 repository: https://github.com/islandlifetechnologies/daxy
 
-version: 1.0.0
+version: 1.0.1
 
 environment:
   sdk: ^3.13.0

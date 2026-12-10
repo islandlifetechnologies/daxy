@@ -456,10 +456,23 @@ class DaxyServer({
   /// response.
   Future<(DaxyProxyEntry, DaxyProxyEntry?, ProxyInterceptor?)>
   _processRequestPhase(DaxyProxyEntry request, {bool notify = true}) async {
-    final (req, res, inter) = await _interceptor.applyRequestInterceptor(
+    var (req, res, inter) = await _interceptor.applyRequestInterceptor(
       request: request,
       variables: _variable.variables,
     );
+
+    if (inter == null && notify && _headlessClients.isNotEmpty) {
+      final headlessInter = await _queryHeadlessInterceptors(request: request);
+      if (headlessInter != null) {
+        inter = headlessInter;
+        (req, res) = await _interceptor.applyResponder(
+          interceptor: headlessInter,
+          request: request,
+          response: null,
+          variables: _variable.variables,
+        );
+      }
+    }
 
     final effectiveReq = req ?? request;
     if (notify) {
@@ -496,12 +509,29 @@ class DaxyServer({
     required ProxyInterceptor? requestInterceptor,
     required DaxyProxyEntry response,
   }) async {
-    final (_, interceptedRes, resInter) = await _interceptor
+    var (_, interceptedRes, resInter) = await _interceptor
         .applyResponseInterceptor(
           request: effectiveRequest,
           response: response,
           variables: _variable.variables,
         );
+
+    if (resInter == null && notify && _headlessClients.isNotEmpty) {
+      final headlessInter = await _queryHeadlessInterceptors(
+        request: effectiveRequest,
+        response: response,
+      );
+      if (headlessInter != null) {
+        resInter = headlessInter;
+        final (_, headlessRes) = await _interceptor.applyResponder(
+          interceptor: headlessInter,
+          request: effectiveRequest,
+          response: response,
+          variables: _variable.variables,
+        );
+        interceptedRes = headlessRes ?? response;
+      }
+    }
 
     final finalRes = interceptedRes ?? response;
     final activeInter = resInter ?? requestInterceptor;
@@ -515,6 +545,34 @@ class DaxyServer({
     );
 
     return (finalRes, resInter);
+  }
+
+  /// Queries connected [DaxyHeadless] clients in order for an interceptor
+  /// matching [request] (and [response] during the response phase).
+  ///
+  /// Returns the first non-null [ProxyInterceptor] provided by a headless
+  /// client, or `null` if no headless client intercepted the request/response.
+  /// Returned interceptors are never persisted on the server.
+  Future<ProxyInterceptor?> _queryHeadlessInterceptors({
+    required DaxyProxyEntry request,
+    DaxyProxyEntry? response,
+  }) async {
+    final params = InterceptParams(request: request, response: response);
+    for (final headless in List<DaxyHeadless>.from(_headlessClients)) {
+      try {
+        final result = await RpcMethod.onIntercept.send(headless.peer, params);
+        if (result.interceptor != null) {
+          return result.interceptor;
+        }
+      } catch (e, stack) {
+        _logger.warning(
+          'Error querying headless client for interceptor',
+          e,
+          stack,
+        );
+      }
+    }
+    return null;
   }
 }
 

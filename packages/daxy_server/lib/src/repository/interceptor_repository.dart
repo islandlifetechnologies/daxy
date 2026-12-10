@@ -56,7 +56,7 @@ class InterceptorRepository({
       if (matches) {
         _logger.fine('Request Interceptor matched: ${interceptor.display}');
         inter = interceptor;
-        (rreq, rres) = await _applyResponder(
+        (rreq, rres) = await applyResponder(
           interceptor: interceptor,
           request: request,
           response: null,
@@ -67,6 +67,41 @@ class InterceptorRepository({
     }
 
     return (rreq, rres, inter);
+  }
+
+  /// Applies a matched [interceptor]'s [InterceptorResponder] to the entry.
+  ///
+  /// The responder's context is applied to the request or response depending on
+  /// its [InterceptorResponder.respondTo], and any configured delay is honored.
+  Future<(DaxyProxyEntry?, DaxyProxyEntry?)> applyResponder({
+    required ProxyInterceptor interceptor,
+    required DaxyProxyEntry request,
+    DaxyProxyEntry? response,
+    required Map<String, dynamic> variables,
+  }) async {
+    DaxyProxyEntry? rreq, rres;
+
+    final responder = interceptor.responder;
+
+    switch (responder.respondTo) {
+      case ProxyOnType.request:
+        rreq = request.copyWith(context: responder.context);
+        break;
+      case ProxyOnType.response:
+        // When short-circuiting without a real response, synthesize one from the
+        // request.
+        rres = (response ?? DaxyProxyEntry.fromRequest(request)).copyWith(
+          context: responder.context,
+        );
+        break;
+    }
+
+    // Honor an optional delay configured on the responder.
+    if (responder.delay.inMilliseconds > 0) {
+      await Future.delayed(responder.delay);
+    }
+
+    return (rreq, rres);
   }
 
   /// Applies the first matching interceptor to a response.
@@ -91,7 +126,7 @@ class InterceptorRepository({
       if (matches) {
         _logger.fine('Response Interceptor matched: ${interceptor.display}');
         inter = interceptor;
-        (rreq, rres) = await _applyResponder(
+        (rreq, rres) = await applyResponder(
           interceptor: interceptor,
           request: request,
           response: response,
@@ -126,41 +161,6 @@ class InterceptorRepository({
   /// Toggles whether interceptors run.
   void setInterceptorsEnabled(bool enabled) {
     _interceptorsEnabled = enabled;
-  }
-
-  /// Applies a matched [interceptor]'s [InterceptorResponder] to the entry.
-  ///
-  /// The responder's context is applied to the request or response depending on
-  /// its [InterceptorResponder.respondTo], and any configured delay is honored.
-  Future<(DaxyProxyEntry?, DaxyProxyEntry?)> _applyResponder({
-    required ProxyInterceptor interceptor,
-    required DaxyProxyEntry request,
-    DaxyProxyEntry? response,
-    required Map<String, dynamic> variables,
-  }) async {
-    DaxyProxyEntry? rreq, rres;
-
-    final responder = interceptor.responder;
-
-    switch (responder.respondTo) {
-      case ProxyOnType.request:
-        rreq = request.copyWith(context: responder.context);
-        break;
-      case ProxyOnType.response:
-        // When short-circuiting without a real response, synthesize one from the
-        // request.
-        rres = (response ?? DaxyProxyEntry.fromRequest(request)).copyWith(
-          context: responder.context,
-        );
-        break;
-    }
-
-    // Honor an optional delay configured on the responder.
-    if (responder.delay.inMilliseconds > 0) {
-      await Future.delayed(responder.delay);
-    }
-
-    return (rreq, rres);
   }
 
   /// The interceptors in application order, via [ProxyInterceptor.compareTo].
